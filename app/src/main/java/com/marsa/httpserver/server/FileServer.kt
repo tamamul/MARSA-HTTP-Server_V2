@@ -37,7 +37,8 @@ import java.net.URLEncoder
 import io.ktor.server.request.receiveParameters
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
-import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.core.copyTo
+import io.ktor.utils.io.streams.asOutput
 
 /** Server HTTP: API file manager + halaman web statis dari assets/web. */
 class FileServer(
@@ -197,17 +198,9 @@ post("/upload") {
                             ) ?: throw IllegalStateException("Tidak bisa membuka file")
 
                             out.use { output ->
-                                val channel = part.provider()
-                                val buffer = ByteArray(64 * 1024)
-
-                                while (true) {
-                                    val n = channel.readAvailable(buffer)
-
-                                    if (n == -1) break
-
-                                    if (n > 0) {
-                                        output.write(buffer, 0, n)
-                                    }
+part.provider().use { input ->
+    input.copyTo(output.asOutput())
+}
                                 }
                             }
 
