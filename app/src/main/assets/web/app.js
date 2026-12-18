@@ -3,14 +3,13 @@
   var $ = function (s) {
     return document.querySelector(s);
   };
+
   history.replaceState(
     null,
     '',
     location.pathname + location.hash
   );
 
-    history.replaceState(null, '', location.pathname + location.hash);
-  }
   var S = { path: '', items: [], V: [], view: localStorage.getItem('marsa_v') || 'grid', sort: 'name', asc: true, filter: 'all', q: '' };
   var list = $('#list');
 
@@ -23,7 +22,7 @@
   }
   function req(p, o, m) {
     return fetch(url(p, o), { method: m || 'GET' }).then(function (r) {
-if (r.status === 401) { showLogin(); throw new Error('login'); }
+      if (r.status === 401) { showLogin(); throw new Error('login'); }
       if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('Error ' + r.status)); });
       return r.json();
     });
@@ -40,31 +39,31 @@ if (r.status === 401) { showLogin(); throw new Error('login'); }
     clearTimeout(toast.h);
     toast.h = setTimeout(function () { t.hidden = true; }, 2800);
   }
-function fail(e) { if (e.message !== 'login') toast(e.message || 'Terjadi kesalahan'); }
+  function fail(e) { if (e.message !== 'login') toast(e.message || 'Terjadi kesalahan'); }
   function showMsg(m) { list.innerHTML = '<div class="empty">' + esc(m) + '</div>'; }
 
   function showLogin(msg) {
-  list.className = 'grid';
-  list.innerHTML = '<div class="login"><h2>Masukkan PIN</h2>' +
-    '<input id="pin" type="password" inputmode="numeric" maxlength="5" autocomplete="off">' +
-    '<div class="err">' + esc(msg || '') + '</div><button class="btn primary" id="pinok">Masuk</button></div>';
-  var inp = $('#pin');
-  function submit() {
-    fetch('/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'pin=' + encodeURIComponent(inp.value)
-    }).then(function (r) {
-      if (r.ok) load(); else return r.text().then(function (t) { showLogin(t); });
+    list.className = 'grid';
+    list.innerHTML = '<div class="login"><h2>Masukkan PIN</h2>' +
+      '<input id="pin" type="password" inputmode="numeric" maxlength="5" autocomplete="off">' +
+      '<div class="err">' + esc(msg || '') + '</div><button class="btn primary" id="pinok">Masuk</button></div>';
+    var inp = $('#pin');
+    function submit() {
+      fetch('/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'pin=' + encodeURIComponent(inp.value)
+      }).then(function (r) {
+        if (r.ok) load(); else return r.text().then(function (t) { showLogin(t); });
+      });
+    }
+    $('#pinok').onclick = submit;
+    inp.addEventListener('input', function () {
+      inp.value = inp.value.replace(/\D/g, '');
+      if (inp.value.length === 5) submit();
     });
+    inp.focus();
   }
-  $('#pinok').onclick = submit;
-  inp.addEventListener('input', function () {
-    inp.value = inp.value.replace(/\D/g, '');
-    if (inp.value.length === 5) submit();
-  });
-  inp.focus();
-}
   
   function kind(it) {
     if (it.dir) return 'folder';
@@ -92,7 +91,7 @@ function fail(e) { if (e.message !== 'login') toast(e.message || 'Terjadi kesala
 
   function load() {
     var p = S.q ? req('search', { q: S.q }) : req('list', { path: S.path });
-p.then(function (d) { S.items = d.items; render(); }).catch(function (e) { if (e.message !== 'login') showMsg(e.message); });
+    p.then(function (d) { S.items = d.items; render(); }).catch(function (e) { if (e.message !== 'login') showMsg(e.message); });
   }
 
   function visible() {
@@ -173,26 +172,26 @@ p.then(function (d) { S.items = d.items; render(); }).catch(function (e) { if (e
   }
   window.addEventListener('hashchange', function () {
     S.q = ''; $('#q').value = '';
-S.path = hashPath();
-load();
-})();
+    S.path = hashPath();
+    load();
+  });
   $('#crumbs').addEventListener('click', function (e) {
     var a = e.target.closest('a');
     if (a) go(a.getAttribute('data-p'));
   });
 
-function openItem(it) {
-  var k = kind(it);
-  if (k === 'folder') go(it.path);
-  else if (k === 'video' || k === 'audio') openPlayer(it);
-  else if (k === 'image') showViewer(it);
-  else {
-    var a = document.createElement('a');
-    a.href = url('file', { path: it.path, dl: 1 });
-    a.download = it.name;
-    document.body.appendChild(a); a.click(); a.remove();
+  function openItem(it) {
+    var k = kind(it);
+    if (k === 'folder') go(it.path);
+    else if (k === 'video' || k === 'audio') openPlayer(it);
+    else if (k === 'image') showViewer(it);
+    else {
+      var a = document.createElement('a');
+      a.href = url('file', { path: it.path, dl: 1 });
+      a.download = it.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
   }
-}
 
   // ----- viewer -----
   var vlist = [], vidx = 0;
@@ -229,7 +228,7 @@ function openItem(it) {
     else if (vlist.length > 1 && e.key === 'ArrowRight') stepViewer(1);
   });
 
-    // ----- media player -----
+  // ----- media player -----
   var pl = [], pi = 0;
   function isMedia(x) { var k = kind(x); return k === 'video' || k === 'audio'; }
   function fmtT(s) {
