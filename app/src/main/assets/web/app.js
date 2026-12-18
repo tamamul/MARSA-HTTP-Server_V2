@@ -181,17 +181,18 @@ load();
     if (a) go(a.getAttribute('data-p'));
   });
 
-  function openItem(it) {
-    var k = kind(it);
-    if (k === 'folder') go(it.path);
-    else if (k === 'image' || k === 'video' || k === 'audio') showViewer(it);
-    else {
-      var a = document.createElement('a');
-      a.href = url('file', { path: it.path, dl: 1 });
-      a.download = it.name;
-      document.body.appendChild(a); a.click(); a.remove();
-    }
+function openItem(it) {
+  var k = kind(it);
+  if (k === 'folder') go(it.path);
+  else if (k === 'video' || k === 'audio') openPlayer(it);
+  else if (k === 'image') showViewer(it);
+  else {
+    var a = document.createElement('a');
+    a.href = url('file', { path: it.path, dl: 1 });
+    a.download = it.name;
+    document.body.appendChild(a); a.click(); a.remove();
   }
+}
 
   // ----- viewer -----
   var vlist = [], vidx = 0;
@@ -228,6 +229,157 @@ load();
     else if (vlist.length > 1 && e.key === 'ArrowRight') stepViewer(1);
   });
 
+    // ----- media player -----
+  var pl = [], pi = 0;
+  function isMedia(x) { var k = kind(x); return k === 'video' || k === 'audio'; }
+  function fmtT(s) {
+    if (!isFinite(s)) return '0:00';
+    s = Math.floor(s);
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), c = s % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (c < 10 ? '0' : '') + c;
+  }
+  function openPlayer(it) {
+    pl = S.V.filter(isMedia);
+    pi = pl.indexOf(it);
+    var multi = pl.length > 1;
+    var p = $('#player');
+    p.className = 'player hide';
+    p.innerHTML =
+      '<div class="pm-main">' +
+        '<div class="pm-top"><span id="pmt" class="pm-title"></span>' +
+          (multi ? '<button class="pb" id="pmlist" title="Daftar putar">☰</button>' : '') +
+          '<button class="pb" id="pmx" title="Tutup">✕</button></div>' +
+        '<div class="pm-stage" id="pmstage"><video id="pm" playsinline></video>' +
+          '<div class="pm-art" id="pmart"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div></div>' +
+        '<div class="pm-ctl"><input type="range" id="pmseek" min="0" max="1000" value="0">' +
+          '<div class="pm-row">' +
+            (multi ? '<button class="pb" id="pmprev">⏮</button>' : '') +
+            '<button class="pb big" id="pmplay">▶</button>' +
+            (multi ? '<button class="pb" id="pmnext">⏭</button>' : '') +
+            '<span class="pm-time"><span id="pmcur">0:00</span> / <span id="pmdur">0:00</span></span><span class="sp"></span>' +
+            '<button class="pb txt" id="pmspd">1x</button>' +
+            '<button class="pb" id="pmmute">🔊</button><input type="range" id="pmvol" min="0" max="1" step="0.05" value="1">' +
+            '<button class="pb" id="pmfs">⛶</button>' +
+          '</div></div></div>' +
+      (multi ? '<aside class="pm-side" id="pmside"></aside>' : '');
+    p.hidden = false;
+    bindPlayer();
+    playAt(pi);
+  }
+  function playAt(i) {
+    pi = (i + pl.length) % pl.length;
+    var it = pl[pi], v = $('#pm');
+    var saved = +localStorage.getItem('pos:' + it.path) || 0;
+    v.src = url('file', { path: it.path });
+    v.onloadedmetadata = function () { if (saved > 5 && saved < v.duration - 5) v.currentTime = saved; };
+    $('#pmstage').className = 'pm-stage ' + kind(it);
+    $('#pmt').textContent = it.name;
+    v.play().catch(function () {});
+    var side = $('#pmside');
+    if (side) {
+      side.innerHTML = pl.map(function (x, n) {
+        return '<div class="pi' + (n === pi ? ' cur' : '') + '" data-n="' + n + '">' + esc(x.name) + '</div>';
+      }).join('');
+    }
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: it.name, artist: 'MARSA HTTP Server' });
+    }
+  }
+  function toggleFs() {
+    var m = document.querySelector('.pm-main'), v = $('#pm');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (m.requestFullscreen) m.requestFullscreen();
+    else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+  }
+  function closePlayer() {
+    var v = $('#pm'), p = $('#player');
+    if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    if (document.fullscreenElement) document.exitFullscreen();
+    p.hidden = true;
+    p.innerHTML = '';
+  }
+  function bindPlayer() {
+    var v = $('#pm'), m = document.querySelector('.pm-main'), p = $('#player'), last = 0, hideT, spd = [1, 1.25, 1.5, 2, 0.75], si = 0;
+    function poke() {
+      m.classList.remove('idle');
+      clearTimeout(hideT);
+      if (!v.paused && $('#pmstage').classList.contains('video')) {
+        hideT = setTimeout(function () { m.classList.add('idle'); }, 3000);
+      }
+    }
+    function sync() {
+      $('#pmplay').textContent = v.paused ? '▶' : '❚❚';
+      $('#pmart').classList.toggle('on', !v.paused);
+      poke();
+    }
+    v.onplay = sync;
+    v.onpause = sync;
+    v.ontimeupdate = function () {
+      if (v.duration) $('#pmseek').value = v.currentTime / v.duration * 1000;
+      $('#pmcur').textContent = fmtT(v.currentTime);
+      var n = Date.now();
+      if (n - last > 3000) {
+        last = n;
+        try { localStorage.setItem('pos:' + pl[pi].path, v.currentTime); } catch (e) {}
+      }
+    };
+    v.ondurationchange = function () { $('#pmdur').textContent = fmtT(v.duration); };
+    v.onended = function () {
+      localStorage.removeItem('pos:' + pl[pi].path);
+      if (pi < pl.length - 1) playAt(pi + 1);
+    };
+    v.onerror = function () { toast('Format file ini tidak bisa diputar di browser'); };
+    v.onvolumechange = function () {
+      $('#pmmute').textContent = (v.muted || v.volume === 0) ? '🔇' : '🔊';
+      $('#pmvol').value = v.muted ? 0 : v.volume;
+    };
+    $('#pmseek').oninput = function () { if (v.duration) v.currentTime = this.value / 1000 * v.duration; };
+    $('#pmplay').onclick = function () { v.paused ? v.play() : v.pause(); };
+    $('#pmstage').onclick = function () { v.paused ? v.play() : v.pause(); };
+    $('#pmstage').ondblclick = toggleFs;
+    $('#pmfs').onclick = toggleFs;
+    $('#pmx').onclick = closePlayer;
+    $('#pmmute').onclick = function () { v.muted = !v.muted; };
+    $('#pmvol').oninput = function () { v.muted = false; v.volume = +this.value; };
+    $('#pmspd').onclick = function () { si = (si + 1) % spd.length; v.playbackRate = spd[si]; this.textContent = spd[si] + 'x'; };
+    if ($('#pmprev')) {
+      $('#pmprev').onclick = function () { playAt(pi - 1); };
+      $('#pmnext').onclick = function () { playAt(pi + 1); };
+      $('#pmlist').onclick = function () { p.classList.toggle('hide'); p.classList.toggle('open'); };
+      $('#pmside').onclick = function (e) {
+        var el = e.target.closest('.pi');
+        if (el) playAt(+el.getAttribute('data-n'));
+      };
+    }
+    m.addEventListener('mousemove', poke);
+    m.addEventListener('touchstart', poke);
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.setActionHandler('play', function () { v.play(); });
+        navigator.mediaSession.setActionHandler('pause', function () { v.pause(); });
+        navigator.mediaSession.setActionHandler('previoustrack', function () { playAt(pi - 1); });
+        navigator.mediaSession.setActionHandler('nexttrack', function () { playAt(pi + 1); });
+      } catch (e) {}
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    var p = $('#player');
+    if (p.hidden) return;
+    var v = $('#pm'), k = e.key;
+    if (!v) return;
+    if (k === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+    else if (k === 'ArrowRight') v.currentTime = Math.min(v.duration || 0, v.currentTime + 10);
+    else if (k === 'ArrowLeft') v.currentTime = Math.max(0, v.currentTime - 10);
+    else if (k === 'ArrowUp') { e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); }
+    else if (k === 'ArrowDown') { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
+    else if (k === 'm') v.muted = !v.muted;
+    else if (k === 'f') toggleFs();
+    else if (k === 'n' && pl.length > 1) playAt(pi + 1);
+    else if (k === 'p' && pl.length > 1) playAt(pi - 1);
+    else if (k === 'Escape' && !document.fullscreenElement) closePlayer();
+    document.querySelector('.pm-main').dispatchEvent(new Event('mousemove'));
+  });
+  
   // ----- menu aksi -----
   function sheet(it) {
     var s = $('#sheet');
