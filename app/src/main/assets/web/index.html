@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MARSA HTTP Server</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo"></span><b>MARSA</b> HTTP Server</div>
+  <div class="search"><input id="q" type="search" placeholder="Cari file..." autocomplete="off"></div>
+</header>
+
+<div class="bar">
+  <nav id="crumbs" class="crumbs"></nav>
+  <div class="tools">
+    <select id="filter" title="Filter">
+      <option value="all">Semua</option>
+      <option value="folder">Folder</option>
+      <option value="image">Foto</option>
+      <option value="video">Video</option>
+      <option value="audio">Audio</option>
+      <option value="doc">Dokumen</option>
+      <option value="other">Lainnya</option>
+    </select>
+    <select id="sort" title="Urutkan">
+      <option value="name">Nama</option>
+      <option value="size">Ukuran</option>
+      <option value="date">Tanggal</option>
+    </select>
+    <button id="asc" class="btn" title="Arah urutan">A→Z</button>
+    <button id="vgrid" class="btn" title="Grid">Grid</button>
+    <button id="vlist" class="btn" title="List">List</button>
+    <button id="mk" class="btn">Folder baru</button>
+    <button id="up" class="btn primary">Upload</button>
+    <input id="file" type="file" multiple hidden>
+  </div>
+</div>
+
+<main id="list" class="grid"></main>
+
+<div id="prog" class="prog" hidden><span></span><div class="bar2"><i></i></div></div>
+<div id="viewer" class="viewer" hidden></div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
