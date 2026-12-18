@@ -159,47 +159,87 @@ private fun newSid(): String {
                     call.respondBytes(bytes, ContentType.Image.JPEG)
                 }
 
-                post("/upload") {
-                    val dir = withContext(Dispatchers.IO) { store.resolve(call.request.queryParameters["path"] ?: "") }
-                    if (dir == null || !dir.isDir) {
-                        call.fail(HttpStatusCode.NotFound, "Folder tujuan tidak ada")
-                        return@post
-                    }
-                    var saved = 0
-                    val mp = call.receiveMultipart()
-                    mp.forEachPart { part ->
-                        if (part is PartData.FileItem) {
-                            val name = sanitize(part.originalFileName ?: "file")
-                            withContext(Dispatchers.IO) {
-                                val unique = store.uniqueName(dir, name)
-                                val created = store.createFile(dir, unique, guessMime(unique))
-                                if (created != null) {
-                                    val out = ctx.contentResolver.openOutputStream(store.uri(created), "wt")
-                                    if (out != null) {
-out.use { output ->
-    val channel = part.provider()
-    val buffer = ByteArray(64 * 1024)
-
-    while (true) {
-        val n = channel.readAvailable(buffer)
-
-        if (n == -1) break
-
-        if (n > 0) {
-            output.write(buffer, 0, n)
-        }
+post("/upload") {
+    val dir = withContext(Dispatchers.IO) {
+        store.resolve(call.request.queryParameters["path"] ?: "")
     }
-}
-                                        saved++
+
+    if (dir == null || !dir.isDir) {
+        call.fail(HttpStatusCode.NotFound, "Folder tujuan tidak ada")
+        return@post
+    }
+
+    var saved = 0
+    var failed = 0
+
+    val mp = call.receiveMultipart()
+
+    mp.forEachPart { part ->
+        try {
+            if (part is PartData.FileItem) {
+                val name = sanitize(part.originalFileName ?: "file")
+
+                val success = withContext(Dispatchers.IO) {
+                    val unique = store.uniqueName(dir, name)
+                    val created = store.createFile(
+                        dir,
+                        unique,
+                        guessMime(unique)
+                    )
+
+                    if (created == null) {
+                        false
+                    } else {
+                        try {
+                            val out = ctx.contentResolver.openOutputStream(
+                                store.uri(created),
+                                "wt"
+                            ) ?: throw IllegalStateException("Tidak bisa membuka file")
+
+                            out.use { output ->
+                                val channel = part.provider()
+                                val buffer = ByteArray(64 * 1024)
+
+                                while (true) {
+                                    val n = channel.readAvailable(buffer)
+
+                                    if (n == -1) break
+
+                                    if (n > 0) {
+                                        output.write(buffer, 0, n)
                                     }
                                 }
                             }
+
+                            true
+                        } catch (e: Exception) {
+                            store.delete(created)
+                            false
                         }
-                        part.dispose()
                     }
-                    if (saved == 0) call.fail(HttpStatusCode.InternalServerError, "Upload gagal disimpan")
-                    else call.respondJson(JSONObject().put("ok", true).put("saved", saved))
                 }
+
+                if (success) saved++ else failed++
+            }
+        } finally {
+            part.dispose()
+        }
+    }
+
+    if (saved == 0) {
+        call.fail(
+            HttpStatusCode.InternalServerError,
+            "Upload gagal disimpan"
+        )
+    } else {
+        call.respondJson(
+            JSONObject()
+                .put("ok", true)
+                .put("saved", saved)
+                .put("failed", failed)
+        )
+    }
+}
 
                 post("/mkdir") {
                     val dir = withContext(Dispatchers.IO) { store.resolve(call.request.queryParameters["path"] ?: "") }
