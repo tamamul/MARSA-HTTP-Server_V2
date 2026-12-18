@@ -181,7 +181,7 @@ out.use { output ->
     val buffer = ByteArray(64 * 1024)
 
     while (true) {
-        val n = channel.readAvailable(buffer, 0, buffer.size)
+        val n = channel.readAvailable(buffer)
 
         if (n == -1) break
 
