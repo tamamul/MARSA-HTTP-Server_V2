@@ -37,6 +37,7 @@ import java.net.URLEncoder
 import io.ktor.server.request.receiveParameters
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import io.ktor.utils.io.readAvailable
 
 /** Server HTTP: API file manager + halaman web statis dari assets/web. */
 class FileServer(
@@ -175,9 +176,18 @@ private fun newSid(): String {
                                 if (created != null) {
                                     val out = ctx.contentResolver.openOutputStream(store.uri(created), "wt")
                                     if (out != null) {
-out.use { o ->
-    part.provider().use { i ->
-        i.copyTo(o, 64 * 1024)
+out.use { output ->
+    val channel = part.provider()
+    val buffer = ByteArray(64 * 1024)
+
+    while (true) {
+        val n = channel.readAvailable(buffer, 0, buffer.size)
+
+        if (n == -1) break
+
+        if (n > 0) {
+            output.write(buffer, 0, n)
+        }
     }
 }
                                         saved++
