@@ -136,7 +136,6 @@ fun Dashboard() {
     val port = prefs.port
 var pin by remember { mutableStateOf(prefs.pin) }
     val base = ip?.let { "http://$it:$port" }
-var pin by remember { mutableStateOf(prefs.pin) }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -271,17 +270,23 @@ OutlinedTextField(
                 enabled = !running,
                 colors = ButtonDefaults.buttonColors(containerColor = Green),
                 onClick = {
-                    if (treeUri == null) {
-                        Toast.makeText(ctx, "Pilih folder dulu", Toast.LENGTH_SHORT).show()
-                    } else
-                    if (pin.length != 5) {
-    Toast.makeText(ctx, "PIN harus 5 angka", Toast.LENGTH_SHORT).show()
-    return@Button
+    when {
+        treeUri == null -> {
+            Toast.makeText(ctx, "Pilih folder dulu", Toast.LENGTH_SHORT).show()
+        }
+
+        pin.length != 5 -> {
+            Toast.makeText(ctx, "PIN harus 5 angka", Toast.LENGTH_SHORT).show()
+        }
+
+        else -> {
+            ContextCompat.startForegroundService(
+                ctx,
+                Intent(ctx, ServerService::class.java)
+            )
+        }
+    }
 }
-                    {
-                        ContextCompat.startForegroundService(ctx, Intent(ctx, ServerService::class.java))
-                    }
-                }
             ) { Text("START") }
             Button(
                 modifier = Modifier.weight(1f),
