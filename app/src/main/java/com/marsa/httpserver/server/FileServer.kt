@@ -85,7 +85,7 @@ private fun newSid(): String {
         val sid = newSid()
         sessions[sid] = now
         call.response.cookies.append(
-            "msid", sid, path = "/", httpOnly = true, maxAge = 86400,
+            "msid", sid, path = "/", httpOnly = true, maxAge = 86400L,
             extensions = mapOf("SameSite" to "Lax")
         )
         call.respondJson(JSONObject().put("ok", true))
@@ -175,7 +175,11 @@ private fun newSid(): String {
                                 if (created != null) {
                                     val out = ctx.contentResolver.openOutputStream(store.uri(created), "wt")
                                     if (out != null) {
-                                        out.use { o -> part.streamProvider().use { i -> i.copyTo(o, 64 * 1024) } }
+out.use { o ->
+    part.provider().use { i ->
+        i.copyTo(o, 64 * 1024)
+    }
+}
                                         saved++
                                     }
                                 }
