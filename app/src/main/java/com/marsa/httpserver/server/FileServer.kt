@@ -1,0 +1,364 @@
+package com.marsa.httpserver.server
+
+import android.content.Context
+import android.net.Uri
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
+import io.ktor.http.headersOf
+import io.ktor.http.withCharset
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.ApplicationEngine
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.receiveMultipart
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import io.ktor.utils.io.ByteWriteChannel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.InputStream
+import java.net.URLEncoder
+
+/** Server HTTP: API file manager + halaman web statis dari assets/web. */
+class FileServer(
+    private val ctx: Context,
+    private val store: SafStore,
+    private val token: String
+) {
+    fun start(port: Int): ApplicationEngine {
+        val engine = embeddedServer(
+            CIO,
+            port = port,
+            host = "0.0.0.0",
+            configure = { connectionIdleTimeoutSeconds = 120 }
+        ) { module() }
+        engine.start(wait = false)
+        return engine
+    }
+
+    private fun Application.module() {
+        routing {
+            get("/") { call.asset("index.html", ContentType.Text.Html.withCharset(Charsets.UTF_8)) }
+            get("/app.css") { call.asset("app.css", ContentType.Text.CSS.withCharset(Charsets.UTF_8)) }
+            get("/app.js") { call.asset("app.js", ContentType.Application.JavaScript.withCharset(Charsets.UTF_8)) }
+
+            route("/api") {
+                intercept(ApplicationCallPipeline.Plugins) {
+                    val t = call.request.queryParameters["t"] ?: call.request.headers["X-Token"]
+                    if (t != token) {
+                        call.fail(HttpStatusCode.Unauthorized, "unauthorized")
+                        finish()
+                    }
+                }
+
+                get("/list") {
+                    val path = call.request.queryParameters["path"] ?: ""
+                    val dir = withContext(Dispatchers.IO) { store.resolve(path) }
+                    if (dir == null || !dir.isDir) {
+                        call.fail(HttpStatusCode.NotFound, "Folder tidak ditemukan")
+                        return@get
+                    }
+                    val kids = withContext(Dispatchers.IO) { store.children(dir) }
+                    val base = store.normalize(path)
+                    val arr = JSONArray()
+                    for (e in kids) arr.put(itemJson(e, join(base, e.name)))
+                    call.respondJson(JSONObject().put("path", base).put("items", arr))
+                }
+
+                get("/search") {
+                    val q = (call.request.queryParameters["q"] ?: "").trim()
+                    if (q.isEmpty()) {
+                        call.respondJson(JSONObject().put("items", JSONArray()))
+                        return@get
+                    }
+                    val res = withContext(Dispatchers.IO) { store.search(q) }
+                    val arr = JSONArray()
+                    for ((p, e) in res) arr.put(itemJson(e, p))
+                    call.respondJson(JSONObject().put("items", arr))
+                }
+
+                get("/file") {
+                    val dl = call.request.queryParameters["dl"] == "1"
+                    serveFile(call, call.request.queryParameters["path"] ?: "", dl)
+                }
+
+                get("/thumb") {
+                    val e = withContext(Dispatchers.IO) { store.resolve(call.request.queryParameters["path"] ?: "") }
+                    if (e == null || e.isDir) {
+                        call.fail(HttpStatusCode.NotFound, "Tidak ada")
+                        return@get
+                    }
+                    val mime = store.effectiveMime(e)
+                    val video = mime.startsWith("video/")
+                    if (!video && !mime.startsWith("image/")) {
+                        call.fail(HttpStatusCode.NotFound, "Bukan media")
+                        return@get
+                    }
+                    val bytes = Thumbs.make(ctx, store.uri(e), video)
+                    if (bytes == null) {
+                        call.fail(HttpStatusCode.NotFound, "Thumbnail gagal")
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "private, max-age=3600")
+                    call.respondBytes(bytes, ContentType.Image.JPEG)
+                }
+
+                post("/upload") {
+                    val dir = withContext(Dispatchers.IO) { store.resolve(call.request.queryParameters["path"] ?: "") }
+                    if (dir == null || !dir.isDir) {
+                        call.fail(HttpStatusCode.NotFound, "Folder tujuan tidak ada")
+                        return@post
+                    }
+                    var saved = 0
+                    val mp = call.receiveMultipart()
+                    mp.forEachPart { part ->
+                        if (part is PartData.FileItem) {
+                            val name = sanitize(part.originalFileName ?: "file")
+                            withContext(Dispatchers.IO) {
+                                val unique = store.uniqueName(dir, name)
+                                val created = store.createFile(dir, unique, guessMime(unique))
+                                if (created != null) {
+                                    val out = ctx.contentResolver.openOutputStream(store.uri(created), "wt")
+                                    if (out != null) {
+                                        out.use { o -> part.streamProvider().use { i -> i.copyTo(o, 64 * 1024) } }
+                                        saved++
+                                    }
+                                }
+                            }
+                        }
+                        part.dispose()
+                    }
+                    if (saved == 0) call.fail(HttpStatusCode.InternalServerError, "Upload gagal disimpan")
+                    else call.respondJson(JSONObject().put("ok", true).put("saved", saved))
+                }
+
+                post("/mkdir") {
+                    val dir = withContext(Dispatchers.IO) { store.resolve(call.request.queryParameters["path"] ?: "") }
+                    val name = (call.request.queryParameters["name"] ?: "").trim()
+                    if (dir == null || !dir.isDir) {
+                        call.fail(HttpStatusCode.NotFound, "Folder tidak ada")
+                        return@post
+                    }
+                    if (!validName(name)) {
+                        call.fail(HttpStatusCode.BadRequest, "Nama tidak valid")
+                        return@post
+                    }
+                    val ok = withContext(Dispatchers.IO) {
+                        if (store.children(dir).any { it.name == name }) null else store.mkdir(dir, name)
+                    }
+                    if (ok == null) call.fail(HttpStatusCode.Conflict, "Nama sudah dipakai atau gagal dibuat")
+                    else call.respondJson(JSONObject().put("ok", true))
+                }
+
+                post("/rename") {
+                    val path = call.request.queryParameters["path"] ?: ""
+                    val name = (call.request.queryParameters["name"] ?: "").trim()
+                    val segs = store.segments(path)
+                    if (segs == null || segs.isEmpty() || !validName(name)) {
+                        call.fail(HttpStatusCode.BadRequest, "Permintaan tidak valid")
+                        return@post
+                    }
+                    val result = withContext(Dispatchers.IO) {
+                        val e = store.resolve(path)
+                        val parent = store.resolve(segs.dropLast(1).joinToString("/"))
+                        when {
+                            e == null || parent == null -> 404
+                            store.children(parent).any { it.name == name } -> 409
+                            store.rename(e, name) -> 200
+                            else -> 500
+                        }
+                    }
+                    when (result) {
+                        200 -> call.respondJson(JSONObject().put("ok", true))
+                        404 -> call.fail(HttpStatusCode.NotFound, "Item tidak ditemukan")
+                        409 -> call.fail(HttpStatusCode.Conflict, "Nama sudah dipakai")
+                        else -> call.fail(HttpStatusCode.InternalServerError, "Gagal ganti nama")
+                    }
+                }
+
+                post("/delete") {
+                    val path = call.request.queryParameters["path"] ?: ""
+                    val segs = store.segments(path)
+                    if (segs == null || segs.isEmpty()) {
+                        call.fail(HttpStatusCode.BadRequest, "Tidak boleh menghapus folder utama")
+                        return@post
+                    }
+                    val result = withContext(Dispatchers.IO) {
+                        val e = store.resolve(path)
+                        when {
+                            e == null -> 404
+                            store.delete(e) -> 200
+                            else -> 500
+                        }
+                    }
+                    when (result) {
+                        200 -> call.respondJson(JSONObject().put("ok", true))
+                        404 -> call.fail(HttpStatusCode.NotFound, "Item tidak ditemukan")
+                        else -> call.fail(HttpStatusCode.InternalServerError, "Gagal menghapus")
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- file streaming + HTTP Range ----------
+
+    private suspend fun serveFile(call: ApplicationCall, path: String, download: Boolean) {
+        val e = withContext(Dispatchers.IO) { store.resolve(path) }
+        if (e == null || e.isDir) {
+            call.fail(HttpStatusCode.NotFound, "File tidak ditemukan")
+            return
+        }
+        val uri = store.uri(e)
+        var total = e.size
+        if (total < 0) {
+            total = withContext(Dispatchers.IO) {
+                try {
+                    ctx.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                } catch (ex: Exception) {
+                    -1L
+                }
+            }
+        }
+        if (total < 0) {
+            call.fail(HttpStatusCode.InternalServerError, "Ukuran file tidak diketahui")
+            return
+        }
+
+        var start = 0L
+        var end = total - 1
+        var partial = false
+        val rh = call.request.headers[HttpHeaders.Range]
+        if (rh != null && rh.startsWith("bytes=") && total > 0) {
+            val spec = rh.removePrefix("bytes=").substringBefore(',').trim()
+            val a = spec.substringBefore('-')
+            val b = spec.substringAfter('-', "")
+            try {
+                if (a.isEmpty()) {
+                    start = maxOf(0L, total - b.toLong())
+                } else {
+                    start = a.toLong()
+                    if (b.isNotEmpty()) end = minOf(b.toLong(), total - 1)
+                }
+                if (start > end || start >= total) {
+                    call.response.header(HttpHeaders.ContentRange, "bytes */$total")
+                    call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
+                    return
+                }
+                partial = true
+            } catch (ex: NumberFormatException) {
+                start = 0L
+                end = total - 1
+                partial = false
+            }
+        }
+
+        val mime = store.effectiveMime(e)
+        val ct = try {
+            ContentType.parse(mime)
+        } catch (ex: Exception) {
+            ContentType.Application.OctetStream
+        }
+        call.response.header(HttpHeaders.AcceptRanges, "bytes")
+        if (download) {
+            val ascii = e.name.map { if (it.code in 32..126 && it != '"' && it != '\\') it else '_' }.joinToString("")
+            val enc = URLEncoder.encode(e.name, "UTF-8").replace("+", "%20")
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$ascii\"; filename*=UTF-8''$enc")
+        }
+
+        val length = if (total == 0L) 0L else end - start + 1
+        val rangeStart = start
+        val isPartial = partial
+        val rangeEnd = end
+        call.respond(object : OutgoingContent.WriteChannelContent() {
+            override val contentType: ContentType? = ct
+            override val contentLength: Long? = length
+            override val status: HttpStatusCode? =
+                if (isPartial) HttpStatusCode.PartialContent else HttpStatusCode.OK
+            override val headers: Headers =
+                if (isPartial) headersOf(HttpHeaders.ContentRange, "bytes $rangeStart-$rangeEnd/$total") else Headers.Empty
+
+            override suspend fun writeTo(channel: ByteWriteChannel) {
+                copyRange(uri, rangeStart, length, channel)
+            }
+        })
+    }
+
+    private suspend fun copyRange(uri: Uri, start: Long, length: Long, ch: ByteWriteChannel) {
+        if (length <= 0L) return
+        val ins = ctx.contentResolver.openInputStream(uri) ?: return
+        ins.use { s ->
+            withContext(Dispatchers.IO) { skipFully(s, start) }
+            val buf = ByteArray(64 * 1024)
+            var left = length
+            while (left > 0) {
+                val n = withContext(Dispatchers.IO) { s.read(buf, 0, minOf(buf.size.toLong(), left).toInt()) }
+                if (n < 0) break
+                ch.writeFully(buf, 0, n)
+                left -= n
+            }
+        }
+    }
+
+    private fun skipFully(s: InputStream, count: Long) {
+        var rem = count
+        while (rem > 0) {
+            val k = s.skip(rem)
+            if (k > 0) {
+                rem -= k
+            } else {
+                if (s.read() == -1) break
+                rem--
+            }
+        }
+    }
+
+    // ---------- helper ----------
+
+    private suspend fun ApplicationCall.asset(name: String, type: ContentType) {
+        val bytes = withContext(Dispatchers.IO) { ctx.assets.open("web/$name").use { it.readBytes() } }
+        response.header(HttpHeaders.CacheControl, "no-cache")
+        respondBytes(bytes, type)
+    }
+
+    private suspend fun ApplicationCall.respondJson(o: Any) =
+        respondText(o.toString(), ContentType.Application.Json, HttpStatusCode.OK)
+
+    private suspend fun ApplicationCall.fail(status: HttpStatusCode, msg: String) =
+        respondText(msg, ContentType.Text.Plain, status)
+
+    private fun itemJson(e: SafStore.Entry, path: String): JSONObject =
+        JSONObject()
+            .put("name", e.name)
+            .put("path", path)
+            .put("dir", e.isDir)
+            .put("size", e.size)
+            .put("mod", e.modified)
+            .put("mime", if (e.isDir) "" else store.effectiveMime(e))
+
+    private fun join(base: String, name: String) = if (base.isEmpty()) name else "$base/$name"
+
+    private fun validName(n: String) =
+        n.isNotBlank() && n.length <= 200 && !n.contains('/') && !n.contains('\\') && n != "." && n != ".."
+
+    private fun sanitize(raw: String): String {
+        val n = raw.substringAfterLast('\\').substringAfterLast('/').replace('\u0000', '_').trim()
+        return if (validName(n)) n else "file"
+    }
+}
