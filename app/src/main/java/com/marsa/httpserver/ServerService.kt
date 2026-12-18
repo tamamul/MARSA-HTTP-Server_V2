@@ -107,7 +107,7 @@ class ServerService : Service() {
                 // Cek port bebas agar error "port dipakai" jelas.
                 ServerSocket(prefs.port).close()
                 val store = SafStore(applicationContext, Uri.parse(tree))
-                engine = FileServer(applicationContext, store, prefs.token).start(prefs.port)
+                engine = FileServer(applicationContext, store, prefs.pin).start(prefs.port)
                 acquireLocks()
                 ServerState.error.value = null
                 ServerState.running.value = true
