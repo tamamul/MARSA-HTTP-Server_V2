@@ -1,6 +1,13 @@
 (function () {
   'use strict';
-  var $ = function (s) { return document.querySelector(s); };
+  var $ = function (s) {
+    return document.querySelector(s);
+  };
+  history.replaceState(
+    null,
+    '',
+    location.pathname + location.hash
+  );
 
     history.replaceState(null, '', location.pathname + location.hash);
   }
@@ -166,9 +173,9 @@ p.then(function (d) { S.items = d.items; render(); }).catch(function (e) { if (e
   }
   window.addEventListener('hashchange', function () {
     S.q = ''; $('#q').value = '';
-    S.path = hashPath();
-    load();
-  });
+S.path = hashPath();
+load();
+})();
   $('#crumbs').addEventListener('click', function (e) {
     var a = e.target.closest('a');
     if (a) go(a.getAttribute('data-p'));
