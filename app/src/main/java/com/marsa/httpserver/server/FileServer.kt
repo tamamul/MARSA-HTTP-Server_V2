@@ -34,7 +34,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 import java.net.URLEncoder
-import io.ktor.utils.io.readAvailable
 
 /** Server HTTP: API file manager + halaman web statis dari assets/web. */
 class FileServer(
@@ -137,17 +136,7 @@ class FileServer(
                                 if (created != null) {
                                     val out = ctx.contentResolver.openOutputStream(store.uri(created), "wt")
                                     if (out != null) {
-out.use { o ->
-    part.provider().use { channel ->
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val count = channel.readAvailable(buffer, 0, buffer.size)
-            if (count < 0) break
-            if (count == 0) continue
-            o.write(buffer, 0, count)
-        }
-    }
-}
+                                        out.use { o -> part.streamProvider().use { i -> i.copyTo(o, 64 * 1024) } }
                                         saved++
                                     }
                                 }
