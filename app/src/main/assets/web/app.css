@@ -61,3 +61,6 @@ select,.btn{font:inherit;font-size:13px;padding:7px 11px;border:1px solid var(--
 .row.danger{color:#d93025}
 .toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:50}
 @media(max-width:640px){.list .mt{display:none}.brand{font-size:15px}}
+.login{grid-column:1/-1;max-width:320px;margin:60px auto;text-align:center;background:#fff;border:1px solid var(--ln);border-radius:16px;padding:24px}
+.login input{width:100%;font-size:28px;letter-spacing:12px;text-align:center;padding:10px;border:1px solid var(--ln);border-radius:12px;margin:12px 0}
+.login .err{color:#d93025;font-size:13px;min-height:18px;margin-bottom:10px}
