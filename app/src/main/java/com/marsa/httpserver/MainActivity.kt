@@ -63,6 +63,9 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.marsa.httpserver.server.SafStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
 
 private val Blue = Color(0xFF1A73E8)
 private val Green = Color(0xFF1E9E5A)
@@ -131,9 +134,9 @@ fun Dashboard() {
     var counts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     val port = prefs.port
-    val token = prefs.token
+var pin by remember { mutableStateOf(prefs.pin) }
     val base = ip?.let { "http://$it:$port" }
-    val link = base?.let { "$it/?t=$token" }
+var pin by remember { mutableStateOf(prefs.pin) }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -203,12 +206,23 @@ fun Dashboard() {
             Spacer(Modifier.height(6.dp))
             Text(base ?: "Tidak terhubung ke WiFi", fontSize = 20.sp, color = if (base != null) Blue else Muted)
             Text("Port $port", fontSize = 13.sp, color = Muted)
-            Text("Token: $token", fontSize = 13.sp, color = Muted, fontFamily = FontFamily.Monospace)
+OutlinedTextField(
+    value = pin,
+    onValueChange = { v ->
+        val d = v.filter { it.isDigit() }.take(5)
+        pin = d
+        if (d.length == 5) prefs.pin = d
+    },
+    label = { Text("PIN browser (5 angka)") },
+    singleLine = true,
+    enabled = !running,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
-                    if (link != null) {
-                        clipboard.setText(AnnotatedString(link))
+                    if (base != null) {
+                        clipboard.setText(AnnotatedString(base))
                         Toast.makeText(ctx, "Alamat disalin", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(ctx, "IP belum tersedia", Toast.LENGTH_SHORT).show()
@@ -222,8 +236,8 @@ fun Dashboard() {
             Text("QR Code", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (running && link != null) {
-                    val bmp = remember(link) { makeQr(link) }
+                if (running && base != null) {
+                    val bmp = remember(base) { makeQr(base) }
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "QR Code",
@@ -259,7 +273,12 @@ fun Dashboard() {
                 onClick = {
                     if (treeUri == null) {
                         Toast.makeText(ctx, "Pilih folder dulu", Toast.LENGTH_SHORT).show()
-                    } else {
+                    } else
+                    if (pin.length != 5) {
+    Toast.makeText(ctx, "PIN harus 5 angka", Toast.LENGTH_SHORT).show()
+    return@Button
+}
+                    {
                         ContextCompat.startForegroundService(ctx, Intent(ctx, ServerService::class.java))
                     }
                 }
