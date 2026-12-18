@@ -8,7 +8,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.PartData
-import io.ktor.http.content.streamProvider
 import io.ktor.http.content.forEachPart
 import io.ktor.http.headersOf
 import io.ktor.http.withCharset
@@ -35,12 +34,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 import java.net.URLEncoder
+import io.ktor.server.request.receiveParameters
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 
 /** Server HTTP: API file manager + halaman web statis dari assets/web. */
 class FileServer(
     private val ctx: Context,
     private val store: SafStore,
-    private val token: String
+    private val pin: String
 ) {
     fun start(port: Int): ApplicationEngine {
         val engine = embeddedServer(
@@ -52,6 +54,16 @@ class FileServer(
         engine.start(wait = false)
         return engine
     }
+    
+    private class Fails { var count = 0; var lockUntil = 0L }
+private val fails = ConcurrentHashMap<String, Fails>()
+private val sessions = ConcurrentHashMap<String, Long>()
+
+private fun newSid(): String {
+    val b = ByteArray(24)
+    SecureRandom().nextBytes(b)
+    return b.joinToString("") { "%02x".format(it) }
+}
 
     private fun Application.module() {
         routing {
@@ -59,14 +71,40 @@ class FileServer(
             get("/app.css") { call.asset("app.css", ContentType.Text.CSS.withCharset(Charsets.UTF_8)) }
             get("/app.js") { call.asset("app.js", ContentType.Application.JavaScript.withCharset(Charsets.UTF_8)) }
 
+            post("/login") {
+    val ip = call.request.local.remoteHost
+    val now = System.currentTimeMillis()
+    val f = fails.getOrPut(ip) { Fails() }
+    if (now < f.lockUntil) {
+        call.fail(HttpStatusCode.TooManyRequests, "Terlalu banyak percobaan. Coba lagi ${(f.lockUntil - now) / 1000 + 1} detik.")
+        return@post
+    }
+    val p = call.receiveParameters()["pin"] ?: ""
+    if (p == pin) {
+        f.count = 0
+        val sid = newSid()
+        sessions[sid] = now
+        call.response.cookies.append(
+            "msid", sid, path = "/", httpOnly = true, maxAge = 86400,
+            extensions = mapOf("SameSite" to "Lax")
+        )
+        call.respondJson(JSONObject().put("ok", true))
+    } else {
+        f.count++
+        if (f.count % 5 == 0) f.lockUntil = now + 60_000L * (f.count / 5)
+        call.fail(HttpStatusCode.Unauthorized, "PIN salah")
+    }
+}
+            
             route("/api") {
                 intercept(ApplicationCallPipeline.Plugins) {
-                    val t = call.request.queryParameters["t"] ?: call.request.headers["X-Token"]
-                    if (t != token) {
-                        call.fail(HttpStatusCode.Unauthorized, "unauthorized")
-                        finish()
-                    }
-                }
+    val sid = call.request.cookies["msid"]
+    val ok = sid != null && (sessions[sid]?.let { System.currentTimeMillis() - it < 86_400_000L } ?: false)
+    if (!ok) {
+        call.fail(HttpStatusCode.Unauthorized, "unauthorized")
+        finish()
+    }
+}
 
                 get("/list") {
                     val path = call.request.queryParameters["path"] ?: ""
