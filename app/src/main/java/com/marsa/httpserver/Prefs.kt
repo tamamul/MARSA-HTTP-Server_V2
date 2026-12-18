@@ -14,14 +14,15 @@ class Prefs(ctx: Context) {
 
     val port: Int get() = 8080
 
-    val token: String
-        get() {
-            val saved = sp.getString("token", null)
-            if (saved != null) return saved
-            val chars = "abcdefghjkmnpqrstuvwxyz23456789"
-            val rnd = SecureRandom()
-            val t = (1..8).map { chars[rnd.nextInt(chars.length)] }.joinToString("")
-            sp.edit().putString("token", t).apply()
-            return t
-        }
+    var pin: String
+    get() {
+        val saved = sp.getString("pin", null)
+        if (saved != null && saved.length == 5) return saved
+        val p = "%05d".format(SecureRandom().nextInt(100000))
+        sp.edit().putString("pin", p).apply()
+        return p
+    }
+    set(v) {
+        sp.edit().putString("pin", v).apply()
+    }
 }
