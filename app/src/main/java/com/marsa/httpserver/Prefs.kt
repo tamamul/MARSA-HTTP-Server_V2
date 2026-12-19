@@ -25,4 +25,9 @@ class Prefs(ctx: Context) {
     set(v) {
         sp.edit().putString("pin", v).apply()
     }
+    var ytKey: String
+    get() = sp.getString("ytkey", "") ?: ""
+    set(v) {
+        sp.edit().putString("ytkey", v.trim()).apply()
+    }
 }
