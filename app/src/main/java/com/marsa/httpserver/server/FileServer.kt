@@ -95,7 +95,7 @@ class FileServer(
                     sessions[sid] = now
                     call.response.cookies.append(
                         "msid", sid,
-                        path = "/", httpOnly = true, maxAge = 86400,
+                        path = "/", httpOnly = true, maxAge = 86400L,
                         extensions = mapOf("SameSite" to "Lax")
                     )
                     call.respondJson(JSONObject().put("ok", true))
