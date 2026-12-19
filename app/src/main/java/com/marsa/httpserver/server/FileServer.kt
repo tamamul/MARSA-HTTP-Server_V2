@@ -22,6 +22,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.io.jvm.javaio.asInputStream
 
 class FileServer(
     private val ctx: Context,
@@ -396,31 +397,19 @@ class FileServer(
                                     failed++
                                 } else {
                                     val success = try {
-    val channel = part.provider()
+    io {
+        part.provider().asInputStream().use { input ->
+            val output = ctx.contentResolver
+                .openOutputStream(store.uri(created), "w")
+                ?: throw IllegalStateException(
+                    "Tidak bisa membuka file"
+                )
 
-    val output = io {
-        ctx.contentResolver.openOutputStream(
-            store.uri(created), "w"
-        )
-    } ?: throw IllegalStateException(
-        "Tidak bisa membuka file"
-    )
-
-    output.use { stream ->
-        val buffer = ByteArray(64 * 1024)
-
-        while (true) {
-            val count: Int = channel.readAvailable(buffer)
-
-            if (count == -1) break
-            if (count == 0) continue
-
-            io {
-                stream.write(buffer, 0, count)
+            output.use { stream ->
+                input.copyTo(stream, 64 * 1024)
+                stream.flush()
             }
         }
-
-        io { stream.flush() }
     }
 
     true
