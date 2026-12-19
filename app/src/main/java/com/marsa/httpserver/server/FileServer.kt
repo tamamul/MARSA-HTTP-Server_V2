@@ -265,23 +265,17 @@ post("/upload") {
                             ctx.contentResolver.openOutputStream(store.uri(created), "w")
                         } ?: throw IllegalStateException("Tidak bisa membuka file")
 
-out.use { output ->
-    val buf = ByteArray(64 * 1024)
-
-    while (true) {
-        val read = channel.readAvailable(buf, 0, buf.size)
-
-        if (read <= 0) break
-
-        withContext(Dispatchers.IO) {
-            output.write(buf, 0, read)
-        }
-    }
-
-    withContext(Dispatchers.IO) {
-        output.flush()
-    }
-}
+                        out.use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            while (!channel.isClosedForRead) {
+                                val read = channel.readAvailable(buf, 0, buf.size)
+                                if (read == -1) break
+                                if (read > 0) {
+                                    withContext(Dispatchers.IO) {
+                                        output.write(buf, 0, read)
+                                    }
+                                }
+                            }
                             withContext(Dispatchers.IO) {
                                 output.flush()
                             }
