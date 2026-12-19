@@ -265,51 +265,89 @@ OutlinedTextField(
             if (running) Text("Hentikan server untuk mengganti folder", fontSize = 12.sp, color = Muted)
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Panel {
+            Text(
+                "YouTube (opsional)",
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            OutlinedTextField(
+                value = yt,
+                onValueChange = {
+                    yt = it
+                    prefs.ytKey = it
+                },
+                label = { Text("YouTube Data API key") },
+                singleLine = true,
+                enabled = !running
+            )
+
+            Text(
+                "Kosongkan jika tidak memakai pencarian YouTube",
+                fontSize = 12.sp,
+                color = Muted
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Button(
                 modifier = Modifier.weight(1f),
                 enabled = !running,
-                colors = ButtonDefaults.buttonColors(containerColor = Green),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Green
+                ),
                 onClick = {
-    when {
-        treeUri == null -> {
-            Toast.makeText(ctx, "Pilih folder dulu", Toast.LENGTH_SHORT).show()
-        }
+                    when {
+                        treeUri == null -> {
+                            Toast.makeText(
+                                ctx,
+                                "Pilih folder dulu",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
 
-        pin.length != 5 -> {
-            Toast.makeText(ctx, "PIN harus 5 angka", Toast.LENGTH_SHORT).show()
-        }
+                        pin.length != 5 -> {
+                            Toast.makeText(
+                                ctx,
+                                "PIN harus 5 angka",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
 
-        else -> {
-            ContextCompat.startForegroundService(
-                ctx,
-                Intent(ctx, ServerService::class.java)
-            )
-        }
-    }
-}
+                        else -> {
+                            prefs.pin = pin
 
-Panel {
-    Text("YouTube (opsional)", fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(6.dp))
-    OutlinedTextField(
-        value = yt,
-        onValueChange = { yt = it; prefs.ytKey = it },
-        label = { Text("YouTube Data API key") },
-        singleLine = true,
-        enabled = !running
-    )
-    Text("Kosongkan jika tidak memakai pencarian YouTube", fontSize = 12.sp, color = Muted)
-}
-            ) { Text("START") }
+                            ContextCompat.startForegroundService(
+                                ctx,
+                                Intent(ctx, ServerService::class.java)
+                            )
+                        }
+                    }
+                }
+            ) {
+                Text("START")
+            }
+
             Button(
                 modifier = Modifier.weight(1f),
                 enabled = running,
-                colors = ButtonDefaults.buttonColors(containerColor = Blue),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Blue
+                ),
                 onClick = {
-                    ctx.startService(Intent(ctx, ServerService::class.java).setAction(ServerService.ACTION_STOP))
+                    ctx.startService(
+                        Intent(ctx, ServerService::class.java)
+                            .setAction(ServerService.ACTION_STOP)
+                    )
                 }
-            ) { Text("STOP") }
+            ) {
+                Text("STOP")
+            }
         }
     }
 }
