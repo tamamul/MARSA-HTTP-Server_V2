@@ -396,7 +396,7 @@ class FileServer(
                                     failed++
                                 } else {
                                     val success = try {
-    val input = part.provider()
+    val channel = part.provider()
 
     val output = io {
         ctx.contentResolver.openOutputStream(
@@ -406,25 +406,21 @@ class FileServer(
         "Tidak bisa membuka file"
     )
 
-    input.use { source ->
-        output.use { stream ->
-            val buffer = ByteArray(64 * 1024)
+    output.use { stream ->
+        val buffer = ByteArray(64 * 1024)
 
-            while (true) {
-                val count = io {
-                    source.read(buffer)
-                }
+        while (true) {
+            val count: Int = channel.readAvailable(buffer)
 
-                if (count == -1) break
-                if (count == 0) continue
+            if (count == -1) break
+            if (count == 0) continue
 
-                io {
-                    stream.write(buffer, 0, count)
-                }
+            io {
+                stream.write(buffer, 0, count)
             }
-
-            io { stream.flush() }
         }
+
+        io { stream.flush() }
     }
 
     true
