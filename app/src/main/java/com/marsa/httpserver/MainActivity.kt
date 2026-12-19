@@ -134,6 +134,7 @@ fun Dashboard() {
     var counts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     val port = prefs.port
+    var yt by remember { mutableStateOf(prefs.ytKey) }
 var pin by remember { mutableStateOf(prefs.pin) }
     val base = ip?.let { "http://$it:$port" }
 
@@ -286,6 +287,19 @@ OutlinedTextField(
             )
         }
     }
+}
+
+Panel {
+    Text("YouTube (opsional)", fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(6.dp))
+    OutlinedTextField(
+        value = yt,
+        onValueChange = { yt = it; prefs.ytKey = it },
+        label = { Text("YouTube Data API key") },
+        singleLine = true,
+        enabled = !running
+    )
+    Text("Kosongkan jika tidak memakai pencarian YouTube", fontSize = 12.sp, color = Muted)
 }
             ) { Text("START") }
             Button(
