@@ -267,14 +267,16 @@ post("/upload") {
 
                         out.use { output ->
                             val buf = ByteArray(64 * 1024)
-                            while (!channel.isClosedForRead) {
-                                val read = channel.readAvailable(buf, 0, buf.size)
-                                if (read == -1) break
-                                if (read > 0) {
-                                    withContext(Dispatchers.IO) {
-                                        output.write(buf, 0, read)
-                                    }
-                                }
+                            while (true) {
+    val read = channel.readAvailable(buf)
+
+    if (read == -1) break
+    if (read == 0) continue
+
+    withContext(Dispatchers.IO) {
+        output.write(buf, 0, read)
+    }
+}
                             }
                             withContext(Dispatchers.IO) {
                                 output.flush()
