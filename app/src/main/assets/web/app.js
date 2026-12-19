@@ -44,11 +44,16 @@
 
   function kind(it) {
     if (it.dir) return 'folder';
-    const m = it.mime || '';
+    const m = String(it.mime || '').toLowerCase().split(';', 1)[0].trim();
     if (m.startsWith('image/')) return 'image';
     if (m.startsWith('video/')) return 'video';
     if (m.startsWith('audio/')) return 'audio';
-    return /pdf|text|word|sheet|excel|powerpoint|presentation|document|json|xml/.test(m) ? 'doc' : 'other';
+    const e = it.name.split('.').pop().toLowerCase();
+    if (/^(avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/.test(e)) return 'image';
+    if (/^(3gp|avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)$/.test(e)) return 'video';
+    if (/^(aac|aiff?|flac|m4a|mid|midi|mp3|oga|ogg|opus|wav|wma)$/.test(e)) return 'audio';
+    return /pdf|text|word|sheet|excel|powerpoint|presentation|document|json|xml/.test(m) ||
+      /^(csv|docx?|od[st]|pdf|pptx?|rtf|txt|xlsx?)$/.test(e) ? 'doc' : 'other';
   }
   const ext = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1, i + 5).toUpperCase() : 'FILE'; };
   const parent = p => p.split('/').slice(0, -1).join('/');
@@ -162,6 +167,13 @@
     const box = k === 'image' ? `<img src="${src}" alt="">` : k === 'video' ? `<video src="${src}" controls autoplay playsinline></video>` : `<audio src="${src}" controls autoplay></audio>`;
     const v = $('#viewer');
     v.innerHTML = `<div class="vh"><span class="vt">${esc(it.name)}</span><a class="btn" href="${url('file', { path: it.path, dl: 1 })}">Download</a><button class="btn" id="vx">Tutup</button></div><div class="vb">${box}${vlist.length > 1 ? '<button class="nav l" id="vp">‹</button><button class="nav r" id="vn">›</button>' : ''}</div>`;
+    v.querySelector('.vb img')?.addEventListener('error', e => {
+      e.currentTarget.replaceWith(Object.assign(document.createElement('div'), {
+        className: 'empty',
+        textContent: 'Gambar gagal dimuat.'
+      }));
+      toast('Gambar tidak dapat dimuat');
+    }, { once: true });
     v.hidden = false;
   }
   const closeViewer = () => { const v = $('#viewer'); v.hidden = true; v.innerHTML = ''; };
@@ -200,8 +212,9 @@
     pl = S.V.filter(isMedia);
     pi = pl.indexOf(it);
     const multi = pl.length > 1, p = $('#player');
+    const mediaTag = pl.every(x => kind(x) === 'audio') ? 'audio' : 'video';
     p.className = 'player' + (multi && window.innerWidth > 800 ? '' : ' hide');
-    p.innerHTML = `<div class="pm-main"><div class="pm-top"><span id="pmt" class="pm-title"></span><span id="pmcount" class="pm-count"></span>${multi ? `<button class="pb" id="pmlist" title="Daftar putar">${IC.list}</button>` : ''}<button class="pb" id="pmx" title="Tutup">${IC.close}</button></div><div class="pm-stage" id="pmstage"><video id="pm" playsinline></video><div class="pm-art" id="pmart"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div><div class="pm-cap"><h2 id="pmcap"></h2><p id="pmsub"></p></div><div class="pm-spin" id="pmspin"></div><div class="pm-flash" id="pmflash"></div></div><div class="pm-ctl"><input type="range" id="pmseek" min="0" max="1000" step="0.1" value="0"><div class="pm-row">${multi ? `<button class="pb" id="pmprev" title="Sebelumnya (p)">${IC.prev}</button>` : ''}<button class="pb" id="pmback" title="-10 detik">${IC.back}</button><button class="pb big" id="pmplay" title="Putar / jeda (spasi)"></button><button class="pb" id="pmfwd" title="+10 detik">${IC.fwd}</button>${multi ? `<button class="pb" id="pmnext" title="Berikutnya (n)">${IC.next}</button>` : ''}<span class="pm-time"><span id="pmcur">0:00</span> / <span id="pmdur">0:00</span></span><span class="sp"></span><button class="pb txt" id="pmspd" title="Kecepatan">1x</button><button class="pb" id="pmmute" title="Bisu (m)"></button><input type="range" id="pmvol" min="0" max="1" step="0.05" value="1"><button class="pb" id="pmfs" title="Layar penuh (f)">${IC.fs}</button></div></div></div>${multi ? '<aside class="pm-side" id="pmside"></aside>' : ''}`;
+    p.innerHTML = `<div class="pm-main"><div class="pm-top"><span id="pmt" class="pm-title"></span><span id="pmcount" class="pm-count"></span>${multi ? `<button class="pb" id="pmlist" title="Daftar putar">${IC.list}</button>` : ''}<button class="pb" id="pmx" title="Tutup">${IC.close}</button></div><div class="pm-stage" id="pmstage"><${mediaTag} id="pm" playsinline></${mediaTag}><div class="pm-art" id="pmart"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div><div class="pm-cap"><h2 id="pmcap"></h2><p id="pmsub"></p></div><div class="pm-spin" id="pmspin"></div><div class="pm-flash" id="pmflash"></div></div><div class="pm-ctl"><input type="range" id="pmseek" min="0" max="1000" step="0.1" value="0"><div class="pm-row">${multi ? `<button class="pb" id="pmprev" title="Sebelumnya (p)">${IC.prev}</button>` : ''}<button class="pb" id="pmback" title="-10 detik">${IC.back}</button><button class="pb big" id="pmplay" title="Putar / jeda (spasi)"></button><button class="pb" id="pmfwd" title="+10 detik">${IC.fwd}</button>${multi ? `<button class="pb" id="pmnext" title="Berikutnya (n)">${IC.next}</button>` : ''}<span class="pm-time"><span id="pmcur">0:00</span> / <span id="pmdur">0:00</span></span><span class="sp"></span><button class="pb txt" id="pmspd" title="Kecepatan">1x</button><button class="pb" id="pmmute" title="Bisu (m)"></button><input type="range" id="pmvol" min="0" max="1" step="0.05" value="1"><button class="pb" id="pmfs" title="Layar penuh (f)">${IC.fs}</button></div></div></div>${multi ? '<aside class="pm-side" id="pmside"></aside>' : ''}`;
     p.hidden = false;
     if ($('#pmside')) {
       $('#pmside').innerHTML = `<div class="ph">Daftar putar <span>${pl.length} file</span></div>` + pl.map((x, n) => `<div class="pi" data-n="${n}"><div class="pt">${kind(x) === 'video' ? `<img loading="lazy" alt="" src="${url('thumb', { path: x.path })}">` : IC.vol}</div><div class="px">${esc(x.name)}</div></div>`).join('');
