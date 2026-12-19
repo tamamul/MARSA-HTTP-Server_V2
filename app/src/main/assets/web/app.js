@@ -3,13 +3,14 @@
   var $ = function (s) {
     return document.querySelector(s);
   };
-
   history.replaceState(
     null,
     '',
     location.pathname + location.hash
   );
 
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
   var S = { path: '', items: [], V: [], view: localStorage.getItem('marsa_v') || 'grid', sort: 'name', asc: true, filter: 'all', q: '' };
   var list = $('#list');
 
@@ -22,7 +23,7 @@
   }
   function req(p, o, m) {
     return fetch(url(p, o), { method: m || 'GET' }).then(function (r) {
-      if (r.status === 401) { showLogin(); throw new Error('login'); }
+if (r.status === 401) { showLogin(); throw new Error('login'); }
       if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('Error ' + r.status)); });
       return r.json();
     });
@@ -39,31 +40,31 @@
     clearTimeout(toast.h);
     toast.h = setTimeout(function () { t.hidden = true; }, 2800);
   }
-  function fail(e) { if (e.message !== 'login') toast(e.message || 'Terjadi kesalahan'); }
+function fail(e) { if (e.message !== 'login') toast(e.message || 'Terjadi kesalahan'); }
   function showMsg(m) { list.innerHTML = '<div class="empty">' + esc(m) + '</div>'; }
 
   function showLogin(msg) {
-    list.className = 'grid';
-    list.innerHTML = '<div class="login"><h2>Masukkan PIN</h2>' +
-      '<input id="pin" type="password" inputmode="numeric" maxlength="5" autocomplete="off">' +
-      '<div class="err">' + esc(msg || '') + '</div><button class="btn primary" id="pinok">Masuk</button></div>';
-    var inp = $('#pin');
-    function submit() {
-      fetch('/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'pin=' + encodeURIComponent(inp.value)
-      }).then(function (r) {
-        if (r.ok) load(); else return r.text().then(function (t) { showLogin(t); });
-      });
-    }
-    $('#pinok').onclick = submit;
-    inp.addEventListener('input', function () {
-      inp.value = inp.value.replace(/\D/g, '');
-      if (inp.value.length === 5) submit();
+  list.className = 'grid';
+  list.innerHTML = '<div class="login"><h2>Masukkan PIN</h2>' +
+    '<input id="pin" type="password" inputmode="numeric" maxlength="5" autocomplete="off">' +
+    '<div class="err">' + esc(msg || '') + '</div><button class="btn primary" id="pinok">Masuk</button></div>';
+  var inp = $('#pin');
+  function submit() {
+    fetch('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'pin=' + encodeURIComponent(inp.value)
+    }).then(function (r) {
+      if (r.ok) load(); else return r.text().then(function (t) { showLogin(t); });
     });
-    inp.focus();
   }
+  $('#pinok').onclick = submit;
+  inp.addEventListener('input', function () {
+    inp.value = inp.value.replace(/\D/g, '');
+    if (inp.value.length === 5) submit();
+  });
+  inp.focus();
+}
   
   function kind(it) {
     if (it.dir) return 'folder';
@@ -91,7 +92,7 @@
 
   function load() {
     var p = S.q ? req('search', { q: S.q }) : req('list', { path: S.path });
-    p.then(function (d) { S.items = d.items; render(); }).catch(function (e) { if (e.message !== 'login') showMsg(e.message); });
+p.then(function (d) { S.items = d.items; render(); }).catch(function (e) { if (e.message !== 'login') showMsg(e.message); });
   }
 
   function visible() {
@@ -172,26 +173,26 @@
   }
   window.addEventListener('hashchange', function () {
     S.q = ''; $('#q').value = '';
-    S.path = hashPath();
-    load();
-  });
+S.path = hashPath();
+load();
+})();
   $('#crumbs').addEventListener('click', function (e) {
     var a = e.target.closest('a');
     if (a) go(a.getAttribute('data-p'));
   });
 
-  function openItem(it) {
-    var k = kind(it);
-    if (k === 'folder') go(it.path);
-    else if (k === 'video' || k === 'audio') openPlayer(it);
-    else if (k === 'image') showViewer(it);
-    else {
-      var a = document.createElement('a');
-      a.href = url('file', { path: it.path, dl: 1 });
-      a.download = it.name;
-      document.body.appendChild(a); a.click(); a.remove();
-    }
+function openItem(it) {
+  var k = kind(it);
+  if (k === 'folder') go(it.path);
+  else if (k === 'video' || k === 'audio') openPlayer(it);
+  else if (k === 'image') showViewer(it);
+  else {
+    var a = document.createElement('a');
+    a.href = url('file', { path: it.path, dl: 1 });
+    a.download = it.name;
+    document.body.appendChild(a); a.click(); a.remove();
   }
+}
 
   // ----- viewer -----
   var vlist = [], vidx = 0;
@@ -229,7 +230,20 @@
   });
 
   // ----- media player -----
-  var pl = [], pi = 0;
+  var IC = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+    prev: '<svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>',
+    back: '<svg viewBox="0 0 24 24"><path d="M11 18V6l-8.5 6zM21 18V6l-8.5 6z"/></svg>',
+    fwd: '<svg viewBox="0 0 24 24"><path d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg>',
+    vol: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zM16.5 12A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>',
+    mute: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/><path d="M16 9l5 6m0-6l-5 6" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+    fs: '<svg viewBox="0 0 24 24"><path d="M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"/></svg>',
+    list: '<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h10v2H4z"/></svg>',
+    close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>'
+  };
+  var pl = [], pi = 0, pctl = null;
   function isMedia(x) { var k = kind(x); return k === 'video' || k === 'audio'; }
   function fmtT(s) {
     if (!isFinite(s)) return '0:00';
@@ -242,44 +256,57 @@
     pi = pl.indexOf(it);
     var multi = pl.length > 1;
     var p = $('#player');
-    p.className = 'player hide';
+    p.className = 'player' + (multi && window.innerWidth > 800 ? '' : ' hide');
     p.innerHTML =
       '<div class="pm-main">' +
-        '<div class="pm-top"><span id="pmt" class="pm-title"></span>' +
-          (multi ? '<button class="pb" id="pmlist" title="Daftar putar">☰</button>' : '') +
-          '<button class="pb" id="pmx" title="Tutup">✕</button></div>' +
+        '<div class="pm-top"><span id="pmt" class="pm-title"></span><span id="pmcount" class="pm-count"></span>' +
+          (multi ? '<button class="pb" id="pmlist" title="Daftar putar">' + IC.list + '</button>' : '') +
+          '<button class="pb" id="pmx" title="Tutup">' + IC.close + '</button></div>' +
         '<div class="pm-stage" id="pmstage"><video id="pm" playsinline></video>' +
-          '<div class="pm-art" id="pmart"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div></div>' +
-        '<div class="pm-ctl"><input type="range" id="pmseek" min="0" max="1000" value="0">' +
+          '<div class="pm-art" id="pmart"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div>' +
+          '<div class="pm-cap"><h2 id="pmcap"></h2><p id="pmsub"></p></div>' +
+          '<div class="pm-spin" id="pmspin"></div><div class="pm-flash" id="pmflash"></div></div>' +
+        '<div class="pm-ctl"><input type="range" id="pmseek" min="0" max="1000" step="0.1" value="0">' +
           '<div class="pm-row">' +
-            (multi ? '<button class="pb" id="pmprev">⏮</button>' : '') +
-            '<button class="pb big" id="pmplay">▶</button>' +
-            (multi ? '<button class="pb" id="pmnext">⏭</button>' : '') +
+            (multi ? '<button class="pb" id="pmprev" title="Sebelumnya (p)">' + IC.prev + '</button>' : '') +
+            '<button class="pb" id="pmback" title="-10 detik">' + IC.back + '</button>' +
+            '<button class="pb big" id="pmplay" title="Putar / jeda (spasi)"></button>' +
+            '<button class="pb" id="pmfwd" title="+10 detik">' + IC.fwd + '</button>' +
+            (multi ? '<button class="pb" id="pmnext" title="Berikutnya (n)">' + IC.next + '</button>' : '') +
             '<span class="pm-time"><span id="pmcur">0:00</span> / <span id="pmdur">0:00</span></span><span class="sp"></span>' +
-            '<button class="pb txt" id="pmspd">1x</button>' +
-            '<button class="pb" id="pmmute">🔊</button><input type="range" id="pmvol" min="0" max="1" step="0.05" value="1">' +
-            '<button class="pb" id="pmfs">⛶</button>' +
+            '<button class="pb txt" id="pmspd" title="Kecepatan">1x</button>' +
+            '<button class="pb" id="pmmute" title="Bisu (m)"></button>' +
+            '<input type="range" id="pmvol" min="0" max="1" step="0.05" value="1">' +
+            '<button class="pb" id="pmfs" title="Layar penuh (f)">' + IC.fs + '</button>' +
           '</div></div></div>' +
       (multi ? '<aside class="pm-side" id="pmside"></aside>' : '');
     p.hidden = false;
+    var side = $('#pmside');
+    if (side) {
+      side.innerHTML = '<div class="ph">Daftar putar <span>' + pl.length + ' file</span></div>' + pl.map(function (x, n) {
+        var th = kind(x) === 'video' ? '<img loading="lazy" alt="" src="' + url('thumb', { path: x.path }) + '">' : IC.vol;
+        return '<div class="pi" data-n="' + n + '"><div class="pt">' + th + '</div><div class="px">' + esc(x.name) + '</div></div>';
+      }).join('');
+    }
     bindPlayer();
     playAt(pi);
   }
   function playAt(i) {
     pi = (i + pl.length) % pl.length;
-    var it = pl[pi], v = $('#pm');
+    var it = pl[pi], v = $('#pm'), k = kind(it);
     var saved = +localStorage.getItem('pos:' + it.path) || 0;
     v.src = url('file', { path: it.path });
     v.onloadedmetadata = function () { if (saved > 5 && saved < v.duration - 5) v.currentTime = saved; };
-    $('#pmstage').className = 'pm-stage ' + kind(it);
+    $('#pmstage').className = 'pm-stage ' + k;
     $('#pmt').textContent = it.name;
-    v.play().catch(function () {});
-    var side = $('#pmside');
-    if (side) {
-      side.innerHTML = pl.map(function (x, n) {
-        return '<div class="pi' + (n === pi ? ' cur' : '') + '" data-n="' + n + '">' + esc(x.name) + '</div>';
-      }).join('');
-    }
+    $('#pmcap').textContent = it.name;
+    $('#pmsub').textContent = fmtSize(it.size);
+    $('#pmcount').textContent = pl.length > 1 ? (pi + 1) + ' / ' + pl.length : '';
+    var cur = document.querySelectorAll('.pi');
+    for (var n = 0; n < cur.length; n++) cur[n].classList.toggle('cur', n === pi);
+    var c = document.querySelector('.pi.cur');
+    if (c) c.scrollIntoView({ block: 'nearest' });
+    var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: it.name, artist: 'MARSA HTTP Server' });
     }
@@ -294,28 +321,61 @@
     var v = $('#pm'), p = $('#player');
     if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
     if (document.fullscreenElement) document.exitFullscreen();
+    pctl = null;
     p.hidden = true;
     p.innerHTML = '';
   }
   function bindPlayer() {
-    var v = $('#pm'), m = document.querySelector('.pm-main'), p = $('#player'), last = 0, hideT, spd = [1, 1.25, 1.5, 2, 0.75], si = 0;
+    var v = $('#pm'), m = document.querySelector('.pm-main'), p = $('#player'), st = $('#pmstage'), s = $('#pmseek');
+    var last = 0, hideT, ct = null, spd = [1, 1.25, 1.5, 2, 0.75], si = 0;
+    function flash(html) {
+      var f = $('#pmflash');
+      f.innerHTML = html;
+      f.classList.remove('show');
+      void f.offsetWidth;
+      f.classList.add('show');
+    }
     function poke() {
       m.classList.remove('idle');
       clearTimeout(hideT);
-      if (!v.paused && $('#pmstage').classList.contains('video')) {
+      if (!v.paused && st.classList.contains('video')) {
         hideT = setTimeout(function () { m.classList.add('idle'); }, 3000);
       }
     }
+    function paint() {
+      var d = v.duration || 0, pc = d ? v.currentTime / d * 100 : 0, b = 0;
+      for (var i = 0; d && i < v.buffered.length; i++) {
+        if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) >= v.currentTime) b = v.buffered.end(i) / d * 100;
+      }
+      s.style.setProperty('--p', pc + '%');
+      s.style.setProperty('--bf', Math.max(b, pc) + '%');
+      s.value = pc * 10;
+      $('#pmcur').textContent = fmtT(v.currentTime);
+    }
     function sync() {
-      $('#pmplay').textContent = v.paused ? '▶' : '❚❚';
+      $('#pmplay').innerHTML = v.paused ? IC.play : IC.pause;
       $('#pmart').classList.toggle('on', !v.paused);
       poke();
     }
+    function toggle() {
+      if (v.paused) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); flash(IC.play); }
+      else { v.pause(); flash(IC.pause); }
+    }
+    function skip(d) {
+      v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + d));
+      flash((d > 0 ? '+' : '−') + Math.abs(d) + ' dtk');
+    }
+    pctl = { toggle: toggle, skip: skip };
+    $('#pmmute').innerHTML = IC.vol;
+    sync();
+
     v.onplay = sync;
     v.onpause = sync;
+    v.onwaiting = function () { $('#pmspin').classList.add('on'); };
+    v.oncanplay = v.onplaying = function () { $('#pmspin').classList.remove('on'); };
+    v.onprogress = paint;
     v.ontimeupdate = function () {
-      if (v.duration) $('#pmseek').value = v.currentTime / v.duration * 1000;
-      $('#pmcur').textContent = fmtT(v.currentTime);
+      paint();
       var n = Date.now();
       if (n - last > 3000) {
         last = n;
@@ -324,23 +384,36 @@
     };
     v.ondurationchange = function () { $('#pmdur').textContent = fmtT(v.duration); };
     v.onended = function () {
-      localStorage.removeItem('pos:' + pl[pi].path);
+      try { localStorage.removeItem('pos:' + pl[pi].path); } catch (e) {}
       if (pi < pl.length - 1) playAt(pi + 1);
     };
-    v.onerror = function () { toast('Format file ini tidak bisa diputar di browser'); };
+    v.onerror = function () { $('#pmspin').classList.remove('on'); toast('Format file ini tidak bisa diputar di browser'); };
     v.onvolumechange = function () {
-      $('#pmmute').textContent = (v.muted || v.volume === 0) ? '🔇' : '🔊';
+      $('#pmmute').innerHTML = (v.muted || v.volume === 0) ? IC.mute : IC.vol;
       $('#pmvol').value = v.muted ? 0 : v.volume;
     };
-    $('#pmseek').oninput = function () { if (v.duration) v.currentTime = this.value / 1000 * v.duration; };
-    $('#pmplay').onclick = function () { v.paused ? v.play() : v.pause(); };
-    $('#pmstage').onclick = function () { v.paused ? v.play() : v.pause(); };
-    $('#pmstage').ondblclick = toggleFs;
+
+    s.oninput = function () { if (v.duration) { v.currentTime = this.value / 1000 * v.duration; paint(); } };
+    $('#pmplay').onclick = toggle;
+    $('#pmback').onclick = function () { skip(-10); };
+    $('#pmfwd').onclick = function () { skip(10); };
     $('#pmfs').onclick = toggleFs;
     $('#pmx').onclick = closePlayer;
     $('#pmmute').onclick = function () { v.muted = !v.muted; };
     $('#pmvol').oninput = function () { v.muted = false; v.volume = +this.value; };
     $('#pmspd').onclick = function () { si = (si + 1) % spd.length; v.playbackRate = spd[si]; this.textContent = spd[si] + 'x'; };
+
+    // satu ketuk = putar/jeda, ketuk dua kali: kiri -10 dtk, kanan +10 dtk, tengah layar penuh
+    st.onclick = function (e) {
+      var r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+      if (ct) {
+        clearTimeout(ct); ct = null;
+        if (x < 0.33) skip(-10); else if (x > 0.67) skip(10); else toggleFs();
+        return;
+      }
+      ct = setTimeout(function () { ct = null; toggle(); }, 260);
+    };
+
     if ($('#pmprev')) {
       $('#pmprev').onclick = function () { playAt(pi - 1); };
       $('#pmnext').onclick = function () { playAt(pi + 1); };
@@ -362,13 +435,11 @@
     }
   }
   document.addEventListener('keydown', function (e) {
-    var p = $('#player');
-    if (p.hidden) return;
+    if ($('#player').hidden || !pctl) return;
     var v = $('#pm'), k = e.key;
-    if (!v) return;
-    if (k === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
-    else if (k === 'ArrowRight') v.currentTime = Math.min(v.duration || 0, v.currentTime + 10);
-    else if (k === 'ArrowLeft') v.currentTime = Math.max(0, v.currentTime - 10);
+    if (k === ' ') { e.preventDefault(); pctl.toggle(); }
+    else if (k === 'ArrowRight') pctl.skip(10);
+    else if (k === 'ArrowLeft') pctl.skip(-10);
     else if (k === 'ArrowUp') { e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); }
     else if (k === 'ArrowDown') { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
     else if (k === 'm') v.muted = !v.muted;
