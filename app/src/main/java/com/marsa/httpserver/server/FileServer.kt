@@ -253,40 +253,43 @@ post("/upload") {
         try {
             if (part is PartData.FileItem) {
                 val name = sanitize(part.originalFileName ?: "file")
-
-                val success = withContext(Dispatchers.IO) {
+                val created = withContext(Dispatchers.IO) {
                     val unique = store.uniqueName(dir, name)
-                    val created = store.createFile(
-                        dir,
-                        unique,
-                        guessMime(unique)
-                    )
-
-                    if (created == null) {
-                        false
-                    } else {
-                        try {
-                            val out = ctx.contentResolver.openOutputStream(
-                                store.uri(created),
-                                "wt"
-                            ) ?: throw IllegalStateException("Tidak bisa membuka file")
-
-                            out.use { output ->
-part.provider().use { input ->
-    input.copyTo(output.asOutput())
-
-                                }
-                            }
-
-                            true
-                        } catch (e: Exception) {
-                            store.delete(created)
-                            false
-                        }
-                    }
+                    store.createFile(dir, unique, guessMime(unique))
                 }
 
-                if (success) saved++ else failed++
+                if (created == null) {
+                    failed++
+                } else {
+                    val success = try {
+                        val channel = part.provider()
+                        val out = withContext(Dispatchers.IO) {
+                            ctx.contentResolver.openOutputStream(store.uri(created), "w")
+                        } ?: throw IllegalStateException("Tidak bisa membuka file")
+
+                        out.use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            while (!channel.isClosedForRead) {
+                                val read = channel.readAvailable(buf, 0, buf.size)
+                                if (read == -1) break
+                                if (read > 0) {
+                                    withContext(Dispatchers.IO) {
+                                        output.write(buf, 0, read)
+                                    }
+                                }
+                            }
+                            withContext(Dispatchers.IO) {
+                                output.flush()
+                            }
+                        }
+                        true
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.IO) { store.delete(created) }
+                        false
+                    }
+
+                    if (success) saved++ else failed++
+                }
             }
         } finally {
             part.dispose()
@@ -294,10 +297,7 @@ part.provider().use { input ->
     }
 
     if (saved == 0) {
-        call.fail(
-            HttpStatusCode.InternalServerError,
-            "Upload gagal disimpan"
-        )
+        call.fail(HttpStatusCode.InternalServerError, "Upload gagal disimpan")
     } else {
         call.respondJson(
             JSONObject()
@@ -307,6 +307,7 @@ part.provider().use { input ->
         )
     }
 }
+
 
                 post("/mkdir") {
                     val dir = withContext(Dispatchers.IO) { store.resolve(call.request.queryParameters["path"] ?: "") }
