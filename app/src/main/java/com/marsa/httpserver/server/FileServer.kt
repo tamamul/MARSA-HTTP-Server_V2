@@ -567,3 +567,266 @@ class FileServer(
             }
         }
     }
+
+    private suspend fun serveFile(
+        call: ApplicationCall,
+        path: String,
+        download: Boolean
+    ) {
+        val entry = io { store.resolve(path) }
+
+        if (entry == null || entry.isDir) {
+            call.fail(HttpStatusCode.NotFound, "File tidak ditemukan")
+            return
+        }
+
+        val uri = store.uri(entry)
+
+        val total = if (entry.size >= 0L) {
+            entry.size
+        } else {
+            io {
+                try {
+                    ctx.contentResolver.openFileDescriptor(uri, "r")
+                        ?.use { it.statSize } ?: -1L
+                } catch (e: Exception) {
+                    -1L
+                }
+            }
+        }
+
+        if (total < 0L) {
+            call.fail(
+                HttpStatusCode.InternalServerError,
+                "Ukuran file tidak diketahui"
+            )
+            return
+        }
+
+        var start = 0L
+        var end = total - 1L
+        var partial = false
+
+        val range = call.request.headers[HttpHeaders.Range]
+
+        if (range != null && range.startsWith("bytes=") && total > 0L) {
+            val spec = range.removePrefix("bytes=")
+                .substringBefore(',').trim()
+
+            val a = spec.substringBefore('-')
+            val b = spec.substringAfter('-', "")
+
+            try {
+                if (a.isEmpty()) {
+                    start = maxOf(0L, total - b.toLong())
+                } else {
+                    start = a.toLong()
+
+                    if (b.isNotEmpty()) {
+                        end = minOf(b.toLong(), total - 1L)
+                    }
+                }
+
+                if (start < 0L || start > end || start >= total) {
+                    call.response.header(
+                        HttpHeaders.ContentRange,
+                        "bytes */$total"
+                    )
+                    call.respond(
+                        HttpStatusCode.RequestedRangeNotSatisfiable
+                    )
+                    return
+                }
+
+                partial = true
+            } catch (e: NumberFormatException) {
+                start = 0L
+                end = total - 1L
+                partial = false
+            }
+        }
+
+        val mime = try {
+            ContentType.parse(store.effectiveMime(entry))
+        } catch (e: Exception) {
+            ContentType.Application.OctetStream
+        }
+
+        call.response.header(HttpHeaders.AcceptRanges, "bytes")
+
+        if (download) {
+            val encoded = URLEncoder.encode(entry.name, "UTF-8")
+                .replace("+", "%20")
+
+            call.response.header(
+                HttpHeaders.ContentDisposition,
+                "attachment; filename*=UTF-8''$encoded"
+            )
+        }
+
+        val length = if (total == 0L) 0L else end - start + 1L
+        val rangeStart = start
+        val rangeEnd = end
+        val isPartial = partial
+
+        call.respond(
+            object : OutgoingContent.WriteChannelContent() {
+                override val contentType: ContentType = mime
+
+                override val contentLength: Long = length
+
+                override val status: HttpStatusCode =
+                    if (isPartial) HttpStatusCode.PartialContent
+                    else HttpStatusCode.OK
+
+                override val headers: Headers =
+                    if (isPartial) {
+                        headersOf(
+                            HttpHeaders.ContentRange,
+                            "bytes $rangeStart-$rangeEnd/$total"
+                        )
+                    } else {
+                        Headers.Empty
+                    }
+
+                override suspend fun writeTo(channel: ByteWriteChannel) {
+                    copyRange(uri, rangeStart, length, channel)
+                }
+            }
+        )
+    }
+
+    private suspend fun copyRange(
+        uri: Uri,
+        start: Long,
+        length: Long,
+        channel: ByteWriteChannel
+    ) {
+        if (length <= 0L) return
+
+        val input = io {
+            ctx.contentResolver.openInputStream(uri)
+        } ?: return
+
+        input.use { stream ->
+            var skipped = 0L
+
+            while (skipped < start) {
+                val n = io { stream.skip(start - skipped) }
+
+                if (n <= 0L) {
+                    if (io { stream.read() } == -1) return
+                    skipped++
+                } else {
+                    skipped += n
+                }
+            }
+
+            val buffer = ByteArray(64 * 1024)
+            var remaining = length
+
+            while (remaining > 0L) {
+                val limit = minOf(
+                    buffer.size.toLong(),
+                    remaining
+                ).toInt()
+
+                val count = io {
+                    stream.read(buffer, 0, limit)
+                }
+
+                if (count == -1) break
+                if (count == 0) continue
+
+                channel.writeFully(buffer, 0, count)
+                remaining -= count
+            }
+        }
+    }
+
+    private suspend fun <T> io(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { block() }
+
+    private fun ApplicationCall.qp(name: String): String =
+        request.queryParameters[name].orEmpty()
+
+    private suspend fun ApplicationCall.respondJson(obj: JSONObject) {
+        respondText(
+            obj.toString(),
+            ContentType.Application.Json
+        )
+    }
+
+    private suspend fun ApplicationCall.fail(
+        status: HttpStatusCode,
+        message: String
+    ) {
+        respondText(
+            JSONObject()
+                .put("ok", false)
+                .put("error", message)
+                .toString(),
+            ContentType.Application.Json,
+            status
+        )
+    }
+
+    private suspend fun ApplicationCall.asset(
+        name: String,
+        contentType: ContentType
+    ) {
+        try {
+            val bytes = io {
+                ctx.assets.open(name).use { it.readBytes() }
+            }
+
+            respondBytes(bytes, contentType)
+        } catch (e: Exception) {
+            fail(HttpStatusCode.NotFound, "Asset tidak ditemukan")
+        }
+    }
+
+    private fun itemJson(
+        name: String,
+        path: String,
+        isDir: Boolean,
+        size: Long,
+        lastModified: Long,
+        mime: String
+    ): JSONObject = JSONObject()
+        .put("name", name)
+        .put("path", path)
+        .put("isDir", isDir)
+        .put("size", size)
+        .put("lastModified", lastModified)
+        .put("mime", mime)
+
+    private fun join(base: String, name: String): String =
+        if (base.isEmpty() || base == "/") "/$name"
+        else "${base.trimEnd('/')}/$name"
+
+    private fun sanitize(raw: String): String {
+        val clean = raw.substringAfterLast('/')
+            .substringAfterLast('\\').trim()
+
+        return clean.replace(
+            Regex("""[\\/:*?"<>|]"""),
+            "_"
+        ).ifBlank { "file" }
+    }
+
+    private fun validName(name: String): Boolean =
+        name.isNotEmpty() &&
+            name != "." &&
+            name != ".." &&
+            !name.contains('/') &&
+            !name.contains('\\')
+
+    private fun guessMime(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+
+        return MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(ext)
+            ?: "application/octet-stream"
+    }
+}
