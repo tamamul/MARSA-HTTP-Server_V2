@@ -537,55 +537,42 @@ class FileServer(
                                         val channel = part.provider()
 
                                         val output = io {
-                                            ctx.contentResolver
-                                                .openOutputStream(
-                                                    store.uri(created),
-                                                    "w"
-                                                )
-                                        } ?: throw IllegalStateException(
-                                            "Tidak bisa membuka file"
-                                        )
+                                            ctx.contentResolver.openOutputStream(
+                                                store.uri(created), "w"
+                                            )
+                                        } ?: throw IllegalStateException("Tidak bisa membuka file")
 
-val success = try {
-    val channel = part.provider()
+                                        channel.use { input ->
+                                            output.use { stream ->
+                                                val buffer = ByteArray(64 * 1024)
 
-    val output = io {
-        ctx.contentResolver.openOutputStream(
-            store.uri(created), "w"
-        )
-    } ?: throw IllegalStateException("Tidak bisa membuka file")
+                                                while (true) {
+                                                    val count = io {
+                                                        input.read(buffer)
+                                                    }
 
-    channel.use { input ->
-        output.use { stream ->
-            val buffer = ByteArray(64 * 1024)
+                                                    if (count == -1) break
+                                                    if (count == 0) continue
 
-            while (true) {
-                val count = io {
-                    input.read(buffer)
-                }
+                                                    io {
+                                                        stream.write(buffer, 0, count)
+                                                    }
+                                                }
 
-                if (count == -1) break
-                if (count == 0) continue
+                                                io {
+                                                    stream.flush()
+                                                }
+                                            }
+                                        }
 
-                io {
-                    stream.write(buffer, 0, count)
-                }
-            }
+                                        true
 
-            io {
-                stream.flush()
-            }
-        }
-    }
-
-    true
-
-} catch (e: Exception) {
-    io {
-        store.delete(created)
-        false
-    }
-}
+                                    } catch (e: Exception) {
+                                        io {
+                                            store.delete(created)
+                                            false
+                                        }
+                                    }
 
                                     if (success) {
                                         saved++
@@ -898,7 +885,7 @@ val success = try {
                 if (
                     ch.code in 32..126 &&
                     ch != '"' &&
-                    ch != '\\'
+                    ch != '\'
                 ) {
                     ch
                 } else {
@@ -911,7 +898,7 @@ val success = try {
                 .replace("+", "%20")
 
             val disposition =
-                "attachment; filename=\"$ascii\"; " +
+                "attachment; filename="$ascii"; " +
                 "filename*=UTF-8''$encoded"
 
             call.response.header(
@@ -983,53 +970,30 @@ val success = try {
         } ?: return
 
         input.use { stream ->
-
-            io {
-                skipFully(stream, start)
+            var skipped = 0L
+            while (skipped < start) {
+                val n = io {
+                    stream.skip(start - skipped)
+                }
+                if (n <= 0L) {
+                    if (io { stream.read() } == -1) return
+                    skipped++
+                } else {
+                    skipped += n
+                }
             }
 
             val buffer = ByteArray(64 * 1024)
             var remaining = length
 
             while (remaining > 0L) {
-
-                val maxRead = minOf(
-                    buffer.size.toLong(),
-                    remaining
-                ).toInt()
-
-                val count: Int = io {
-                    stream.read(buffer, 0, maxRead)
+                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                val count = io {
+                    stream.read(buffer, 0, toRead)
                 }
-
-                if (count < 0) break
-                if (count == 0) continue
-
-                channel.writeFully(
-                    buffer,
-                    0,
-                    count
-                )
-
-                remaining -= count.toLong()
-            }
-        }
-    }
-
-    private fun skipFully(
-        input: InputStream,
-        count: Long
-    ) {
-        var remaining = count
-
-        while (remaining > 0L) {
-            val skipped = input.skip(remaining)
-
-            if (skipped > 0L) {
-                remaining -= skipped
-            } else {
-                if (input.read() == -1) break
-                remaining--
+                if (count == -1) break
+                channel.writeFully(buffer, 0, count)
+                remaining -= count
             }
         }
     }
@@ -1038,42 +1002,14 @@ val success = try {
     // HELPERS
     // =========================================
 
-    private suspend fun <T> io(
-        block: suspend () -> T
-    ): T = withContext(Dispatchers.IO) {
-        block()
-    }
+    private suspend fun <T> io(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { block() }
 
-    private fun ApplicationCall.qp(name: String): String {
-        return request.queryParameters[name].orEmpty()
-    }
+    private fun ApplicationCall.qp(name: String): String =
+        request.queryParameters[name].orEmpty()
 
-    private suspend fun ApplicationCall.asset(
-        name: String,
-        type: ContentType
-    ) {
-        val bytes = io {
-            ctx.assets.open("web/$name").use {
-                it.readBytes()
-            }
-        }
-
-        response.header(
-            HttpHeaders.CacheControl,
-            "no-cache"
-        )
-
-        respondBytes(bytes, type)
-    }
-
-    private suspend fun ApplicationCall.respondJson(
-        obj: Any
-    ) {
-        respondText(
-            obj.toString(),
-            ContentType.Application.Json,
-            HttpStatusCode.OK
-        )
+    private suspend fun ApplicationCall.respondJson(obj: JSONObject) {
+        respondText(obj.toString(), ContentType.Application.Json)
     }
 
     private suspend fun ApplicationCall.fail(
@@ -1081,72 +1017,58 @@ val success = try {
         message: String
     ) {
         respondText(
-            message,
-            ContentType.Text.Plain,
+            JSONObject()
+                .put("ok", false)
+                .put("error", message)
+                .toString(),
+            ContentType.Application.Json,
             status
         )
     }
 
-    private fun itemJson(
-        entry: SafStore.Entry,
-        path: String
-    ): JSONObject {
-        return JSONObject()
+    private suspend fun ApplicationCall.asset(
+        name: String,
+        contentType: ContentType
+    ) {
+        try {
+            val bytes = io {
+                ctx.assets.open(name).use { it.readBytes() }
+            }
+            respondBytes(bytes, contentType)
+        } catch (e: Exception) {
+            fail(HttpStatusCode.NotFound, "Asset tidak ditemukan")
+        }
+    }
+
+    private fun itemJson(entry: SafEntry, path: String): JSONObject =
+        JSONObject()
             .put("name", entry.name)
             .put("path", path)
-            .put("dir", entry.isDir)
+            .put("isDir", entry.isDir)
             .put("size", entry.size)
-            .put("mod", entry.modified)
-            .put(
-                "mime",
-                if (entry.isDir) ""
-                else store.effectiveMime(entry)
-            )
-    }
+            .put("lastModified", entry.lastModified)
+            .put("mime", store.effectiveMime(entry))
 
-    private fun join(
-        base: String,
-        name: String
-    ): String {
-        return if (base.isEmpty()) {
-            name
-        } else {
-            "$base/$name"
-        }
-    }
-
-    private fun validName(name: String): Boolean {
-        return name.isNotBlank() &&
-            name.length <= 200 &&
-            '/' !in name &&
-            '\\' !in name &&
-            '\u0000' !in name &&
-            name != "." &&
-            name != ".."
-    }
+    private fun join(base: String, name: String): String =
+        if (base.isEmpty() || base == "/") "/$name"
+        else "${base.trimEnd('/')}/$name"
 
     private fun sanitize(raw: String): String {
-        val name = raw
-            .substringAfterLast('\\')
-            .substringAfterLast('/')
-            .replace('\u0000', '_')
-            .trim()
-
-        return if (validName(name)) {
-            name
-        } else {
-            "file"
-        }
+        val clean = raw.substringAfterLast('/').substringAfterLast('\').trim()
+        val replaced = clean.replace(Regex("[\\/:*?"<>|]"), "_")
+        return replaced.ifBlank { "file" }
     }
+
+    private fun validName(name: String): Boolean =
+        name.isNotEmpty() &&
+            name != "." &&
+            name != ".." &&
+            !name.contains('/') &&
+            !name.contains('\')
 
     private fun guessMime(name: String): String {
-        val extension = name
-            .substringAfterLast('.', "")
-            .lowercase()
-
-        return MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(extension)
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: "application/octet-stream"
     }
-
 }
