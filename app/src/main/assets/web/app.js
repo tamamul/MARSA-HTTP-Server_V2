@@ -450,6 +450,52 @@ function openItem(it) {
     document.querySelector('.pm-main').dispatchEvent(new Event('mousemove'));
   });
   
+    // ----- YouTube -----
+  function openYt() {
+    var y = $('#ytview');
+    y.innerHTML = '<div class="yt-top"><b>YouTube</b>' +
+      '<form id="ytf"><input id="ytq" type="search" placeholder="Cari video di YouTube..." autocomplete="off">' +
+      '<button class="btn primary">Cari</button></form><button class="btn" id="ytx">Tutup</button></div>' +
+      '<div id="ytplay" class="yt-play" hidden></div>' +
+      '<div id="ytres" class="yt-res"><div class="empty">Ketik kata kunci lalu tekan Cari.</div></div>';
+    y.hidden = false;
+    $('#ytq').focus();
+    $('#ytx').onclick = closeYt;
+    $('#ytf').onsubmit = function (e) { e.preventDefault(); ytFind($('#ytq').value.trim()); };
+    $('#ytres').onclick = function (e) {
+      var c = e.target.closest('.yc');
+      if (c) ytPlay(c.getAttribute('data-id'), c.getAttribute('data-t'));
+    };
+  }
+  function closeYt() { var y = $('#ytview'); y.hidden = true; y.innerHTML = ''; }
+  function ytFind(q) {
+    if (!q) return;
+    var r = $('#ytres');
+    r.innerHTML = '<div class="empty">Mencari...</div>';
+    req('yt/search', { q: q }).then(function (d) {
+      if (!d.items.length) { r.innerHTML = '<div class="empty">Tidak ada hasil.</div>'; return; }
+      r.innerHTML = d.items.map(function (v) {
+        return '<div class="yc" data-id="' + esc(v.id) + '" data-t="' + esc(v.title) + '">' +
+          '<div class="yth"><img loading="lazy" alt="" src="' + esc(v.thumb) + '"></div>' +
+          '<div class="ytt">' + esc(v.title) + '</div><div class="ytc">' + esc(v.channel) + '</div></div>';
+      }).join('');
+    }).catch(function (e) {
+      if (e.message !== 'login') r.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
+  }
+  function ytPlay(id, title) {
+    var p = $('#ytplay');
+    p.innerHTML = '<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) +
+      '?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" ' +
+      'allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="yt-pt"></div>';
+    p.querySelector('.yt-pt').textContent = title;
+    p.hidden = false;
+  }
+  $('#yt').addEventListener('click', openYt);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('#ytview').hidden && document.activeElement.id !== 'ytq') closeYt();
+  });
+  
   // ----- menu aksi -----
   function sheet(it) {
     var s = $('#sheet');
