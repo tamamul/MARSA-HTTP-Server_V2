@@ -47,7 +47,7 @@ import java.net.URL
 class FileServer(
     private val ctx: Context,
     private val store: SafStore,
-    private val pin: String
+    private val pin: String,
     private val ytKey: String
 ) {
     fun start(port: Int): ApplicationEngine {
