@@ -91,35 +91,56 @@ class ServerService : Service() {
         }
     }
 
-    private fun startServer() {
-        if (engine != null || starting) return
-        starting = true
-        val prefs = Prefs(this)
-        val tree = prefs.treeUri
-        if (tree == null) {
-            ServerState.error.value = "Pilih folder yang dibagikan dulu"
-            starting = false
+private fun startServer() {
+    if (engine != null || starting) return
+
+    starting = true
+    val prefs = Prefs(this)
+    val tree = prefs.treeUri
+
+    if (tree == null) {
+        ServerState.error.value = "Pilih folder yang dibagikan dulu"
+        starting = false
+        stopSelf()
+        return
+    }
+
+    scope.launch {
+        try {
+            val port = prefs.port
+
+            // Cek apakah port tersedia
+            ServerSocket(port).close()
+
+            val store = SafStore(
+                applicationContext,
+                Uri.parse(tree)
+            )
+
+            engine = FileServer(
+                applicationContext,
+                store,
+                prefs.pin,
+                prefs.ytKey
+            ).start(port)
+
+            acquireLocks()
+
+            ServerState.error.value = null
+            ServerState.running.value = true
+
+        } catch (e: Throwable) {
+            ServerState.error.value =
+                "Gagal start: " + (e.message ?: e.javaClass.simpleName)
+
+            ServerState.running.value = false
             stopSelf()
-            return
-        }
-        scope.launch {
-            try {
-                // Cek port bebas agar error "port dipakai" jelas.
-                ServerSocket(prefs.port).close()
-                val store = SafStore(applicationContext, Uri.parse(tree))
-                engine = FileServer(applicationContext, store, prefs.pin, prefs.ytKey).start(port)
-                acquireLocks()
-                ServerState.error.value = null
-                ServerState.running.value = true
-            } catch (e: Throwable) {
-                ServerState.error.value = "Gagal start: " + (e.message ?: e.javaClass.simpleName)
-                ServerState.running.value = false
-                stopSelf()
-            } finally {
-                starting = false
-            }
+
+        } finally {
+            starting = false
         }
     }
+}
 
     private fun stopServer() {
         val e = engine
