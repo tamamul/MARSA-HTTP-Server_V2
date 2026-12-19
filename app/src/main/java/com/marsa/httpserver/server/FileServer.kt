@@ -546,42 +546,46 @@ class FileServer(
                                             "Tidak bisa membuka file"
                                         )
 
-                                        output.use { stream ->
-                                            val buffer =
-                                                ByteArray(64 * 1024)
+val success = try {
+    val channel = part.provider()
 
-                                            while (true) {
-                                                val count =
-                                                    channel.readAvailable(
-                                                        buffer
-                                                    )
+    val output = io {
+        ctx.contentResolver.openOutputStream(
+            store.uri(created), "w"
+        )
+    } ?: throw IllegalStateException("Tidak bisa membuka file")
 
-                                                if (count == -1) break
+    channel.use { input ->
+        output.use { stream ->
+            val buffer = ByteArray(64 * 1024)
 
-                                                if (count > 0) {
-                                                    io {
-                                                        stream.write(
-                                                            buffer,
-                                                            0,
-                                                            count
-                                                        )
-                                                    }
-                                                }
-                                            }
+            while (true) {
+                val count = io {
+                    input.read(buffer)
+                }
 
-                                            io {
-                                                stream.flush()
-                                            }
-                                        }
+                if (count == -1) break
+                if (count == 0) continue
 
-                                        true
+                io {
+                    stream.write(buffer, 0, count)
+                }
+            }
 
-                                    } catch (e: Exception) {
-                                        io {
-                                            store.delete(created)
-                                        }
-                                        false
-                                    }
+            io {
+                stream.flush()
+            }
+        }
+    }
+
+    true
+
+} catch (e: Exception) {
+    io {
+        store.delete(created)
+        false
+    }
+}
 
                                     if (success) {
                                         saved++
