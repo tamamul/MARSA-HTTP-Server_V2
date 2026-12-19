@@ -1,52 +1,97 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="acid">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MARSA HTTP Server</title>
-<link rel="stylesheet" href="/app.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>MARSA // Local Deck</title>
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="logo"></span><b>MARSA</b> HTTP Server</div>
-  <div class="search"><input id="q" type="search" placeholder="Cari file..." autocomplete="off"></div>
-</header>
-
-<div class="bar">
-  <nav id="crumbs" class="crumbs"></nav>
-  <div class="tools">
-    <select id="filter" title="Filter">
-      <option value="all">Semua</option>
-      <option value="folder">Folder</option>
-      <option value="image">Foto</option>
-      <option value="video">Video</option>
-      <option value="audio">Audio</option>
-      <option value="doc">Dokumen</option>
-      <option value="other">Lainnya</option>
-    </select>
-    <select id="sort" title="Urutkan">
-      <option value="name">Nama</option>
-      <option value="size">Ukuran</option>
-      <option value="date">Tanggal</option>
-    </select>
-    <button id="asc" class="btn" title="Arah urutan">A→Z</button>
-    <button id="vgrid" class="btn" title="Grid">Grid</button>
-    <button id="vlist" class="btn" title="List">List</button>
-    <button id="yt" class="btn">YouTube</button>
-    <button id="mk" class="btn">Folder baru</button>
-    <button id="up" class="btn primary">Upload</button>
-    <input id="file" type="file" multiple hidden>
+  <div id="dropzone" class="dropzone" hidden>
+    <div class="dz-box">
+      <div class="dz-tag">DROP ZONE // READY</div>
+      <h2>Lepas file untuk langsung unggah</h2>
+      <p>Otomatis tersimpan ke folder aktif saat ini</p>
+    </div>
   </div>
-</div>
 
-<main id="list" class="grid"></main>
+  <header class="top">
+    <div class="brand" id="homebtn" title="Kembali ke Beranda">
+      <span class="badge">M//01</span>
+      <b>MARSA</b>
+    </div>
 
-<div id="prog" class="prog" hidden><span></span><div class="bar2"><i></i></div></div>
-<div id="viewer" class="viewer" hidden></div>
-<div id="player" class="player" hidden></div>
-<div id="ytview" class="ytview" hidden></div>
-<div id="sheet" class="sheet" hidden></div>
-<div id="toast" class="toast" hidden></div>
-<script src="/app.js"></script>
+    <div class="search">
+      <input id="q" type="search" placeholder="Cari file, lagu, atau folder... (/)" autocomplete="off">
+    </div>
+
+    <div class="top-actions">
+      <button class="btn icon-btn" id="themeBtn" title="Ganti Tema Warna">
+        <span class="swatch"></span>
+        <span class="hide-sm" id="themeName">ACID</span>
+      </button>
+      <button class="btn yt-btn" id="yt" title="Buka YouTube Deck">
+        <span class="dot"></span> YT
+      </button>
+    </div>
+  </header>
+
+  <section class="bar">
+    <nav class="crumbs" id="crumbs"></nav>
+
+    <div class="tools">
+      <button class="btn accent" id="shuffleAll" title="Putar acak semua media di folder ini">
+        ⇄ Shuffle Media
+      </button>
+
+      <select id="filter" aria-label="Filter tipe">
+        <option value="all">Semua Tipe</option>
+        <option value="folder">Folder</option>
+        <option value="audio">Audio</option>
+        <option value="video">Video</option>
+        <option value="image">Foto</option>
+        <option value="doc">Dokumen</option>
+        <option value="other">Lainnya</option>
+      </select>
+
+      <select id="sort" aria-label="Urutkan">
+        <option value="name">Nama</option>
+        <option value="date">Terbaru</option>
+        <option value="size">Ukuran</option>
+      </select>
+
+      <button class="btn mono" id="asc" title="Balik urutan">A→Z</button>
+
+      <div class="seg">
+        <button class="btn" id="vgrid" title="Tampilan Grid">Grid</button>
+        <button class="btn" id="vlist" title="Tampilan List">List</button>
+      </div>
+
+      <button class="btn" id="mk">+ Folder</button>
+      <button class="btn primary" id="up">↑ Upload</button>
+      <input id="file" type="file" multiple hidden>
+    </div>
+  </section>
+
+  <main id="list" class="grid"></main>
+
+  <div id="prog" class="prog" hidden>
+    <div class="prog-head">
+      <span>Mengunggah...</span>
+      <b id="progPct" class="mono">0%</b>
+    </div>
+    <div class="bar2"><i></i></div>
+  </div>
+
+  <div id="viewer" class="viewer" hidden></div>
+  <div id="player" class="player" hidden></div>
+  <div id="ytview" class="ytview" hidden></div>
+  <div id="sheet" class="sheet" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/app.js"></script>
 </body>
 </html>
