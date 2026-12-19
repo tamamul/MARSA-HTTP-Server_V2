@@ -27,7 +27,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -37,8 +37,6 @@ import java.net.URLEncoder
 import io.ktor.server.request.receiveParameters
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
-import io.ktor.utils.io.core.copyTo
-import io.ktor.utils.io.streams.asOutput
 import android.text.Html
 import java.net.HttpURLConnection
 import java.net.URL
@@ -267,17 +265,23 @@ post("/upload") {
                             ctx.contentResolver.openOutputStream(store.uri(created), "w")
                         } ?: throw IllegalStateException("Tidak bisa membuka file")
 
-                        out.use { output ->
-                            val buf = ByteArray(64 * 1024)
-                            while (!channel.isClosedForRead) {
-                                val read = channel.readAvailable(buf, 0, buf.size)
-                                if (read == -1) break
-                                if (read > 0) {
-                                    withContext(Dispatchers.IO) {
-                                        output.write(buf, 0, read)
-                                    }
-                                }
-                            }
+out.use { output ->
+    val buf = ByteArray(64 * 1024)
+
+    while (true) {
+        val read = channel.readAvailable(buf, 0, buf.size)
+
+        if (read <= 0) break
+
+        withContext(Dispatchers.IO) {
+            output.write(buf, 0, read)
+        }
+    }
+
+    withContext(Dispatchers.IO) {
+        output.flush()
+    }
+}
                             withContext(Dispatchers.IO) {
                                 output.flush()
                             }
